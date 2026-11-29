@@ -1,0 +1,1683 @@
+---
+title: "Clustering e Classificação"
+subtitle: "Segmentação de clientes e escolha de contas a contactar"
+author: "Tiago Afonso"
+date: today
+lang: pt
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    theme: cosmo
+    embed-resources: true
+    fig-width: 7
+    fig-height: 4.5
+    code-tools: true
+editor: visual
+execute:
+  warning: false
+  message: false
+---
+
+# Objetivos da aula
+
+Esta aula fecha o bloco de aprendizagem automática com os dois grandes
+problemas aplicados a dados de clientes:
+
+1.  **Aprendizagem não supervisionada** (*clustering*): não existe variável
+    dependente. O objetivo é **descobrir segmentos** de clientes com perfis
+    semelhantes --- *customer segmentation*. Técnica central: **k-means**.
+2.  **Aprendizagem supervisionada** (*classification*): existe uma variável
+    dependente binária. O objetivo é **prever** quem subscreve o produto e, a
+    partir daí, **decidir que contas contactar**.
+
+Em ambos os blocos comparamos **várias técnicas** sobre os mesmos dados e com as
+mesmas métricas, porque a pergunta relevante em econometria aplicada não é "o
+método X funciona?", mas sim "**qual dos métodos funciona melhor neste problema,
+e porquê?**".
+
+## Os dados
+
+Usamos o **Bank Marketing Dataset**: dados **reais** de campanhas de marketing
+telefónico de um **banco de retalho português**, entre maio de 2008 e novembro
+de 2010.
+
+-   Repositório original: [UCI Machine Learning Repository, dataset
+    222](https://archive.ics.uci.edu/dataset/222/bank+marketing)
+-   Espelho no Kaggle: [Bank Marketing
+    Dataset](https://www.kaggle.com/datasets/janiobachmann/bank-marketing-dataset)
+-   Referência a citar: Moro, S., Laureano, R. e Cortez, P. (2011), *Using Data
+    Mining for Bank Direct Marketing: An Application of the CRISP-DM
+    Methodology*, Proceedings of ESM'2011, 117--121. Ver também Moro, Cortez e
+    Rita (2014), *A data-driven approach to predict the success of bank
+    telemarketing*, **Decision Support Systems**, 62, 22--31.
+
+São **45.211 clientes** e 16 variáveis explicativas. A variável dependente `y`
+indica se o cliente **subscreveu um depósito a prazo** após o contacto. É esta a
+"escolha de contas" do título: o banco tem uma lista de clientes, um orçamento
+limitado de chamadas, e tem de decidir **a quem telefonar**.
+
+| Variável | Tipo | Descrição |
+|------------------|------------------|-----------------------------------|
+| `age` | numérica | idade |
+| `job` | categórica (12) | profissão |
+| `marital` | categórica (3) | estado civil |
+| `education` | categórica (4) | escolaridade |
+| `default` | binária | tem crédito em incumprimento |
+| `balance` | numérica | saldo médio anual, em euros |
+| `housing` | binária | tem crédito à habitação |
+| `loan` | binária | tem crédito pessoal |
+| `contact` | categórica (3) | tipo de contacto (telemóvel, fixo, desconhecido) |
+| `day`, `month` | numérica / cat. | dia e mês do último contacto |
+| `duration` | numérica | duração do último contacto, em segundos |
+| `campaign` | numérica | nº de contactos nesta campanha |
+| `pdays` | numérica | dias desde o contacto anterior (`-1` = nunca) |
+| `previous` | numérica | nº de contactos em campanhas anteriores |
+| `poutcome` | categórica (4) | resultado da campanha anterior |
+| `y` | binária | **subscreveu o depósito a prazo** |
+
+# Preparar o ambiente
+
+```{r}
+#| label: setup
+
+# install.packages(c("tidyverse", "cluster", "factoextra", "mclust", "dbscan",
+#                    "caret", "MASS", "e1071", "rpart", "rpart.plot",
+#                    "randomForest", "xgboost", "pROC", "gt", "patchwork"))
+
+library(tidyverse)   # manipulação de dados e gráficos
+library(cluster)     # pam (k-medoids), silhouette, daisy (distância de Gower)
+library(factoextra)  # fviz_nbclust, fviz_cluster, fviz_silhouette
+library(mclust)      # misturas de gaussianas e índice de Rand ajustado
+library(caret)       # partição treino/teste, matriz de confusão, k-NN
+library(e1071)       # naive Bayes e SVM
+library(rpart)       # árvores de decisão (CART)
+library(rpart.plot)  # desenhar árvores
+library(randomForest)
+library(xgboost)     # gradient boosting
+library(pROC)        # curvas ROC e AUC
+library(gt)          # tabelas
+library(patchwork)   # compor gráficos
+
+# MASS e dbscan são usados com o prefixo :: para evitar conflitos de nomes
+# (MASS mascara dplyr::select, dbscan mascara stats::as.dendrogram)
+
+theme_set(theme_minimal(base_size = 11))
+set.seed(2026)
+```
+
+::: callout-note
+## Conflitos de nomes
+
+Quando se carregam muitos pacotes, funções com o mesmo nome mascaram-se umas às
+outras. `MASS::select()` esconde `dplyr::select()` e `mclust::map()` esconde
+`purrr::map()`. Duas soluções: (i) carregar o pacote e usar `conflicted`, ou
+(ii) não carregar e chamar a função com `pacote::funcao()`. Usamos a segunda
+para o `MASS` e o `dbscan`, e evitamos `purrr::map()` neste documento.
+:::
+
+O ficheiro é descarregado do UCI se ainda não existir na pasta de trabalho.
+
+```{r}
+#| label: download-dados
+
+ficheiro <- "bank-full.csv"
+
+if (!file.exists(ficheiro)) {
+    url <- "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip"
+    zip_ext <- tempfile(fileext = ".zip")
+    download.file(url, zip_ext, mode = "wb", quiet = TRUE)
+    pasta <- tempfile()
+    unzip(zip_ext, exdir = pasta)
+    unzip(file.path(pasta, "bank.zip"), exdir = ".")
+}
+
+# o separador é ";" -> read.csv2
+bank <- read.csv2(ficheiro, stringsAsFactors = TRUE)
+
+dim(bank)
+```
+
+```{r}
+#| label: estrutura
+str(bank)
+```
+
+## Construção de variáveis
+
+Três transformações, cada uma com a sua justificação:
+
+-   `saldo_log`: o saldo é muito assimétrico (mediana 448 €, máximo 102.127 €) e
+    **tem valores negativos** --- 8,3% dos clientes estão a descoberto. O
+    logaritmo simples não serve. Usamos o **logaritmo com sinal**
+    $\tilde{b} = \operatorname{sign}(b)\,\log(1+|b|)$, que preserva o sinal e
+    comprime as caudas.
+-   `contacto_previo`: `pdays = -1` não significa "menos um dia", significa
+    **ausência de contacto anterior**. Tratar `-1` como número numa distância
+    euclidiana seria um erro grave.
+-   `subscreveu`: a variável dependente com níveis em português e com a classe de
+    interesse (`"Sim"`) em **segundo** lugar, que é a convenção do `glm` para
+    modelar $P(Y = \text{Sim})$.
+
+```{r}
+#| label: feature-engineering
+
+bank <- bank |>
+    mutate(
+        saldo_log = sign(balance) * log1p(abs(balance)),
+        contacto_previo = factor(ifelse(pdays == -1, "nao", "sim")),
+        pdays_r = ifelse(pdays == -1, 0, pdays),
+        subscreveu = factor(y,
+            levels = c("no", "yes"),
+            labels = c("Nao", "Sim")
+        )
+    )
+
+round(prop.table(table(bank$subscreveu)), 4)
+```
+
+Apenas **11,7%** dos clientes subscreveram. Este **desequilíbrio de classes**
+será decisivo na parte de classificação: um modelo que diga sempre "Não" acerta
+88,3% das vezes e é completamente inútil.
+
+# Análise exploratória
+
+```{r}
+#| label: fig-distribuicoes
+#| fig-cap: "Distribuição das variáveis numéricas"
+#| fig-height: 5
+
+bank |>
+    select(age, saldo_log, campaign, previous, duration, day) |>
+    pivot_longer(everything(), names_to = "variavel", values_to = "valor") |>
+    ggplot(aes(valor)) +
+    geom_histogram(bins = 40, fill = "steelblue", colour = "white") +
+    facet_wrap(~variavel, scales = "free", ncol = 3) +
+    labs(x = NULL, y = "Frequência")
+```
+
+```{r}
+#| label: fig-taxa-grupos
+#| fig-cap: "Taxa de subscrição por grupos de clientes"
+#| fig-height: 5.5
+
+taxa_por <- function(dados, variavel) {
+    dados |>
+        group_by(grupo = .data[[variavel]]) |>
+        summarise(n = n(), taxa = mean(subscreveu == "Sim"), .groups = "drop") |>
+        mutate(variavel = variavel)
+}
+
+bind_rows(lapply(
+    c("job", "education", "marital", "poutcome"),
+    \(v) taxa_por(bank, v)
+)) |>
+    ggplot(aes(x = reorder(grupo, taxa), y = taxa)) +
+    geom_col(fill = "steelblue") +
+    geom_hline(
+        yintercept = mean(bank$subscreveu == "Sim"),
+        linetype = 2, colour = "red"
+    ) +
+    coord_flip() +
+    facet_wrap(~variavel, scales = "free_y") +
+    scale_y_continuous(labels = scales::percent) +
+    labs(
+        x = NULL,
+        y = "Taxa de subscrição (linha vermelha = média global)"
+    )
+```
+
+Duas leituras importantes:
+
+-   `poutcome = "success"` --- o cliente já aceitou numa campanha anterior ---
+    tem uma taxa de subscrição muito acima da média. A **história da relação** é
+    o melhor preditor isolado.
+-   Estudantes e reformados subscrevem muito mais do que trabalhadores
+    *blue-collar*. Faz sentido económico: motivo de precaução e posição no ciclo
+    de vida.
+
+```{r}
+#| label: fig-corr
+#| fig-cap: "Matriz de correlações das variáveis numéricas"
+#| fig-height: 4
+
+bank |>
+    select(age, saldo_log, day, duration, campaign, pdays_r, previous) |>
+    cor() |>
+    as.data.frame() |>
+    rownames_to_column("v1") |>
+    pivot_longer(-v1, names_to = "v2", values_to = "r") |>
+    ggplot(aes(v1, v2, fill = r)) +
+    geom_tile(colour = "white") +
+    geom_text(aes(label = round(r, 2)), size = 3) +
+    scale_fill_gradient2(
+        low = "firebrick", mid = "white", high = "navy",
+        limits = c(-1, 1)
+    ) +
+    labs(x = NULL, y = NULL)
+```
+
+As correlações são baixas. Para o *clustering* é boa notícia: não há uma única
+dimensão a dominar a estrutura dos dados.
+
+# Parte I --- Segmentação de clientes {#sec-parte1}
+
+## O problema
+
+O k-means resolve
+$$
+\min_{C_1,\dots,C_k} \sum_{j=1}^{k} \sum_{i \in C_j} \lVert x_i - \mu_j \rVert^2
+$$ {#eq-kmeans}
+
+onde $\mu_j$ é o centróide do grupo $j$. Três consequências práticas de
+@eq-kmeans que explicam quase tudo o que se segue:
+
+1.  A função objetivo usa **distâncias euclidianas** $\Rightarrow$ as variáveis
+    têm de ser **padronizadas**, senão a de maior variância domina.
+2.  Minimiza a variância **dentro** dos grupos $\Rightarrow$ tende a produzir
+    grupos **esféricos e de tamanho semelhante**.
+3.  É um problema NP-difícil resolvido por um algoritmo iterativo que depende da
+    **inicialização** $\Rightarrow$ `nstart` elevado e `set.seed()`.
+
+## Escolha das variáveis de segmentação
+
+Uma decisão substantiva, não técnica. Excluímos deliberadamente a `duration`:
+a duração da chamada só é conhecida **depois** de telefonar, pelo que um
+segmento que dependa dela não serve para decidir a quem telefonar. Ficamos com
+quatro variáveis que descrevem o cliente e a sua relação com o banco:
+
+-   `age` --- posição no ciclo de vida
+-   `saldo_log` --- riqueza financeira / liquidez
+-   `campaign` --- intensidade do contacto na campanha atual
+-   `previous` --- histórico de contactos anteriores
+
+```{r}
+#| label: prep-cluster
+
+vars_num <- c("age", "saldo_log", "campaign", "previous")
+
+# padronizar: media 0, desvio-padrao 1
+X_full <- scale(bank[, vars_num])
+round(apply(X_full, 2, function(x) c(media = mean(x), dp = sd(x))), 3)
+```
+
+As técnicas baseadas em matrizes de distâncias (hierárquica, PAM, Gower) exigem
+$n \times n$ distâncias: com 45.211 clientes seriam mais de 2.000 milhões de
+pares, impossível em memória. Usamos por isso uma **amostra aleatória de 2.000
+clientes** para comparar métodos, e aplicamos depois o método escolhido à base
+completa.
+
+```{r}
+#| label: amostra-cluster
+
+n_clu <- 2000
+set.seed(2026)
+idx_clu <- sample(nrow(bank), n_clu)
+
+X <- X_full[idx_clu, ]
+d_euc <- dist(X) # distancia euclidiana
+```
+
+## Quantos grupos? Três critérios
+
+```{r}
+#| label: fig-nbclust
+#| fig-cap: "Três critérios para a escolha de k"
+#| fig-height: 9
+
+p1 <- fviz_nbclust(X, kmeans, method = "wss", k.max = 10,
+                   nstart = 25, iter.max = 50) +
+    labs(title = "(a) Cotovelo: soma dos quadrados dentro dos grupos")
+
+p2 <- fviz_nbclust(X, kmeans, method = "silhouette", k.max = 10,
+                   nstart = 25, iter.max = 50) +
+    labs(title = "(b) Silhueta média")
+
+p3 <- fviz_nbclust(X, kmeans, method = "gap_stat", k.max = 10,
+                   nstart = 25, iter.max = 50, nboot = 25) +
+    labs(title = "(c) Gap statistic (Tibshirani et al., 2001)")
+
+p1 / p2 / p3
+```
+
+Os três critérios medem coisas diferentes:
+
+-   **Cotovelo (WSS)**: a soma dos quadrados dentro dos grupos decresce sempre
+    com $k$; procura-se a quebra de inclinação. É um critério visual, não um
+    teste.
+-   **Silhueta**: para cada observação, $s_i = (b_i - a_i)/\max(a_i, b_i)$, onde
+    $a_i$ é a distância média aos pontos do próprio grupo e $b_i$ ao grupo
+    vizinho mais próximo. Varia entre $-1$ e $1$; quanto mais alto, melhor
+    separados estão os grupos.
+-   **Gap statistic**: compara o WSS observado com o WSS esperado sob a hipótese
+    nula de **ausência de estrutura** (dados uniformes no mesmo suporte). É o
+    mais próximo de um teste estatístico.
+
+```{r}
+#| label: tbl-silhuetas-k
+#| tbl-cap: "Silhueta média por número de grupos"
+
+sil_k <- p2$data |>
+    mutate(clusters = as.integer(as.character(clusters))) |>
+    rename(k = clusters, silhueta = y)
+
+sil_k |>
+    gt() |>
+    fmt_number(silhueta, decimals = 3) |>
+    tab_options(table.font.size = "small")
+```
+
+A silhueta é **muito plana** entre $k = 4$ e $k = 6$: não há um número de grupos
+obviamente certo. Isto é típico de dados de clientes reais --- não existem
+"espécies" naturais, existe um *continuum*. Escolhemos
+
+```{r}
+#| label: k-escolhido
+k_opt <- 4 # <- alterar aqui para experimentar outras soluções
+```
+
+com três argumentos: (i) está no patamar alto da silhueta, (ii) o cotovelo
+estabiliza por aí, e (iii) **interpretabilidade** --- quatro segmentos são
+geríveis por uma equipa comercial, dez não são. A terceira razão não é menos
+científica do que as outras: num problema de decisão, a segmentação tem de ser
+accionável.
+
+## k-means
+
+```{r}
+#| label: kmeans-amostra
+
+set.seed(2026)
+km <- kmeans(X, centers = k_opt, nstart = 50, iter.max = 50)
+
+km$size
+round(km$centers, 3) # centroides em unidades padronizadas
+cat("Variância explicada:",
+    round(100 * km$betweenss / km$totss, 1), "%\n")
+```
+
+```{r}
+#| label: fig-kmeans-pca
+#| fig-cap: "Segmentos k-means nos dois primeiros componentes principais"
+#| fig-height: 5
+
+fviz_cluster(km,
+    data = X, geom = "point", pointsize = 0.8,
+    ellipse.type = "norm", ggtheme = theme_minimal()
+) +
+    labs(title = NULL)
+```
+
+O gráfico é uma **projeção** em dois componentes principais: grupos que parecem
+sobrepostos no plano podem estar separados nas quatro dimensões originais. É um
+auxiliar visual, não uma prova de separação.
+
+```{r}
+#| label: fig-silhueta
+#| fig-cap: "Perfil de silhueta da solução k-means"
+#| fig-height: 4
+
+sil_km <- silhouette(km$cluster, d_euc)
+fviz_silhouette(sil_km, print.summary = FALSE) +
+    labs(title = NULL)
+```
+
+Observações com silhueta negativa estão mais próximas do grupo vizinho do que do
+seu próprio: o k-means atribui **todas** as observações a um grupo, mesmo as que
+não pertencem claramente a nenhum.
+
+## Comparação de técnicas de clustering {#sec-comp-clustering}
+
+Cinco algoritmos sobre exatamente os **mesmos dados e a mesma matriz de
+distâncias**, para que a comparação seja justa.
+
+### Clustering hierárquico aglomerativo (Ward)
+
+Começa com $n$ grupos de um elemento e funde sucessivamente os dois grupos que
+menos aumentam a soma dos quadrados dentro dos grupos (critério de Ward). Não
+precisa de $k$ à partida --- o $k$ escolhe-se a cortar o dendrograma.
+
+```{r}
+#| label: fig-dendro
+#| fig-cap: "Dendrograma (Ward D2) com corte em k grupos"
+#| fig-height: 4.5
+
+hc <- hclust(d_euc, method = "ward.D2")
+cl_hc <- cutree(hc, k = k_opt)
+
+plot(hc,
+    labels = FALSE, hang = -1, main = NULL,
+    xlab = "Clientes (amostra)", ylab = "Altura (ganho de SS)", sub = ""
+)
+rect.hclust(hc, k = k_opt, border = "firebrick")
+```
+
+### PAM --- k-medoids
+
+Em vez de centróides (médias), usa **medoids**: observações reais escolhidas
+como representantes. Minimiza a soma das dissemelhanças em vez da soma dos
+quadrados, o que o torna **mais robusto a *outliers*** e utilizável com qualquer
+matriz de distâncias.
+
+```{r}
+#| label: pam
+pm <- pam(d_euc, k = k_opt, diss = TRUE)
+pm$clusinfo
+```
+
+### Mistura de gaussianas (model-based clustering)
+
+Assume que os dados vêm de uma mistura de $k$ normais multivariadas e estima os
+parâmetros por máxima verosimilhança (EM). Vantagens sobre o k-means: admite
+grupos **elípticos e de volumes diferentes**, dá **probabilidades de pertença**
+em vez de atribuições rígidas, e permite escolher $k$ e a forma das covariâncias
+por **BIC**. É o membro desta lista mais próximo da econometria clássica.
+
+```{r}
+#| label: gmm
+gmm <- Mclust(X, G = k_opt, verbose = FALSE)
+cat("Modelo de covariâncias escolhido por BIC:", gmm$modelName,
+    "| BIC =", round(gmm$bic, 1), "\n")
+table(gmm$classification)
+```
+
+### DBSCAN --- clustering por densidade
+
+Não procura grupos compactos, procura **regiões densas** separadas por regiões
+esparsas, e admite que algumas observações sejam **ruído** (grupo 0). Depende de
+dois parâmetros: `eps` (raio da vizinhança) e `minPts`.
+
+```{r}
+#| label: tbl-dbscan-grelha
+#| tbl-cap: "Sensibilidade do DBSCAN ao raio eps (minPts = 10)"
+
+grelha <- bind_rows(lapply(seq(0.20, 1.00, by = 0.05), function(e) {
+    z <- dbscan::dbscan(X, eps = e, minPts = 10)
+    tibble(eps = e, grupos = max(z$cluster), ruido = mean(z$cluster == 0))
+}))
+
+grelha |>
+    gt() |>
+    fmt_number(eps, decimals = 2) |>
+    fmt_percent(ruido, decimals = 1) |>
+    tab_options(table.font.size = "small")
+```
+
+```{r}
+#| label: dbscan
+eps_db <- 0.45
+db <- dbscan::dbscan(X, eps = eps_db, minPts = 10)
+table(db$cluster) # grupo 0 = ruido
+```
+
+O resultado é instrutivo. Com `eps` pequeno aparecem muitos grupos minúsculos e
+**metade da amostra fica classificada como ruído**; com `eps` grande o ruído
+desaparece mas os grupos colapsam num único grupo gigante que contém mais de 90%
+dos clientes. Não existe zona intermédia útil: estes dados são **uma nuvem densa
+única com caudas**, não um conjunto de ilhas de densidade --- exatamente o
+cenário em que o DBSCAN não é a ferramenta adequada. Saber isto é tão útil como
+saber quando ele funciona.
+
+### Métricas de comparação
+
+Duas perguntas diferentes, duas métricas diferentes:
+
+-   **Qualidade interna** (silhueta média): quão bem separados estão os grupos
+    que cada método produziu? Não usa informação externa.
+-   **Concordância entre partições** (índice de Rand ajustado, ARI): os métodos
+    chegam às mesmas conclusões? $\text{ARI} = 1$ é concordância perfeita,
+    $\text{ARI} \approx 0$ é concordância ao nível do acaso.
+
+```{r}
+#| label: tbl-comp-clustering
+#| tbl-cap: "Comparação dos métodos de clustering (mesma amostra, n = 2.000)"
+
+particoes <- list(
+    "k-means"              = km$cluster,
+    "Hierárquico (Ward)"   = cl_hc,
+    "PAM (k-medoids)"      = pm$clustering,
+    "Mistura de gaussianas" = gmm$classification,
+    "DBSCAN"               = db$cluster
+)
+
+sil_media <- function(cl, d) {
+    ok <- cl > 0 # exclui ruido do DBSCAN
+    if (length(unique(cl[ok])) < 2) {
+        return(NA_real_)
+    }
+    mean(silhouette(cl[ok], as.dist(as.matrix(d)[ok, ok]))[, 3])
+}
+
+comp_clust <- bind_rows(lapply(names(particoes), function(nm) {
+    cl <- particoes[[nm]]
+    tibble(
+        Método = nm,
+        Grupos = length(unique(cl[cl > 0])),
+        `Ruído` = mean(cl == 0),
+        `Silhueta média` = sil_media(cl, d_euc),
+        `Grupo maior` = max(table(cl[cl > 0])) / sum(cl > 0)
+    )
+}))
+
+comp_clust |>
+    gt() |>
+    fmt_number(c(`Silhueta média`), decimals = 3) |>
+    fmt_percent(c(`Ruído`, `Grupo maior`), decimals = 1) |>
+    tab_options(table.font.size = "small")
+```
+
+```{r}
+#| label: tbl-ari
+#| tbl-cap: "Índice de Rand ajustado entre partições"
+
+nomes <- names(particoes)
+ari <- outer(
+    seq_along(particoes), seq_along(particoes),
+    Vectorize(function(i, j) {
+        adjustedRandIndex(particoes[[i]], particoes[[j]])
+    })
+)
+dimnames(ari) <- list(nomes, nomes)
+
+as.data.frame(ari) |>
+    rownames_to_column("Método") |>
+    gt() |>
+    fmt_number(where(is.numeric), decimals = 3) |>
+    data_color(
+        columns = where(is.numeric),
+        palette = c("white", "steelblue"), domain = c(0, 1)
+    ) |>
+    tab_options(table.font.size = "small")
+```
+
+Leitura dos resultados:
+
+-   **k-means e Ward concordam fortemente** (ARI alto). Não é coincidência:
+    ambos minimizam variância intra-grupo, apenas com algoritmos diferentes.
+-   **PAM e mistura de gaussianas afastam-se**, porque têm funções objetivo
+    diferentes (dissemelhança aos medoids; verosimilhança de uma mistura).
+-   **O DBSCAN é o que mais se afasta de todos os outros** (ARI abaixo de 0,2
+    contra qualquer um deles), o que confirma o diagnóstico da secção anterior.
+-   A **silhueta mais alta é a do k-means**. Isto não é surpresa e é uma
+    armadilha a evitar: a silhueta é construída sobre distâncias euclidianas, a
+    mesma métrica que o k-means otimiza. **Comparar métodos com a métrica que um
+    deles maximiza enviesa a comparação a favor desse método.** Por isso
+    olhamos também para o ARI e, na @sec-parte1-decisao, para a utilidade dos
+    segmentos.
+
+## Dados mistos: a distância de Gower
+
+O k-means só aceita variáveis numéricas. Mas `job`, `marital`, `education`,
+`housing` e `loan` são categóricas e descrevem o cliente melhor do que a idade e
+o saldo sozinhos. A solução é mudar de **distância**: a **distância de Gower**
+trata cada variável conforme o seu tipo (diferença absoluta normalizada nas
+numéricas, concordância/discordância nas categóricas) e faz a média.
+
+```{r}
+#| label: gower
+
+vars_mix <- c("age", "saldo_log", "job", "marital", "education",
+              "housing", "loan")
+
+Xm <- bank[idx_clu, vars_mix]
+d_gow <- daisy(Xm, metric = "gower")
+
+pam_gow <- pam(d_gow, k = k_opt, diss = TRUE)
+
+cat("Silhueta média (Gower + PAM):",
+    round(pam_gow$silinfo$avg.width, 3), "\n")
+cat("ARI contra o k-means numérico:",
+    round(adjustedRandIndex(pam_gow$clustering, km$cluster), 3), "\n")
+table(pam_gow$clustering)
+```
+
+```{r}
+#| label: tbl-perfil-gower
+#| tbl-cap: "Perfil dos segmentos obtidos com a distância de Gower"
+
+perfil_gower <- bank[idx_clu, ] |>
+    mutate(g = factor(pam_gow$clustering)) |>
+    group_by(Segmento = g) |>
+    summarise(
+        n = n(),
+        Idade = mean(age),
+        `Saldo (€)` = median(balance),
+        `% crédito habitação` = mean(housing == "yes"),
+        `% ensino superior` = mean(education == "tertiary"),
+        `Profissão modal` = names(which.max(table(job))),
+        `Taxa subscrição` = mean(subscreveu == "Sim")
+    )
+
+perfil_gower |>
+    gt() |>
+    fmt_number(c(Idade, `Saldo (€)`), decimals = 0) |>
+    fmt_percent(c(`% crédito habitação`, `% ensino superior`,
+                  `Taxa subscrição`), decimals = 1) |>
+    tab_options(table.font.size = "small")
+```
+
+O ARI contra o k-means é **muito baixo**. A conclusão é importante: **mudar a
+distância muda a segmentação mais do que mudar o algoritmo**. A escolha de
+variáveis e de métrica de dissemelhança é a decisão de modelação que mais pesa
+no resultado --- bem mais do que a escolha entre k-means e Ward.
+
+## Os segmentos finais e a sua leitura económica {#sec-parte1-decisao}
+
+Aplicamos agora o k-means à **base completa** e caracterizamos os segmentos nas
+unidades originais, que é a única forma de os interpretar.
+
+```{r}
+#| label: kmeans-full
+
+set.seed(2026)
+km_full <- kmeans(X_full, centers = k_opt, nstart = 50, iter.max = 50)
+
+# renumerar os segmentos por ordem decrescente de tamanho (a numeracao
+# devolvida pelo kmeans e arbitraria)
+ordem <- order(km_full$size, decreasing = TRUE)
+bank$segmento <- factor(paste0("S", match(km_full$cluster, ordem)),
+    levels = paste0("S", seq_len(k_opt))
+)
+
+table(bank$segmento)
+```
+
+```{r}
+#| label: tbl-perfil
+#| tbl-cap: "Perfil dos segmentos na base completa (n = 45.211)"
+
+perfil_seg <- bank |>
+    group_by(Segmento = segmento) |>
+    summarise(
+        n = n(),
+        `Peso` = n() / nrow(bank),
+        `Idade média` = mean(age),
+        `Saldo médio (€)` = mean(balance),
+        `Saldo mediano (€)` = median(balance),
+        `Contactos (campanha)` = mean(campaign),
+        `Contactos anteriores` = mean(previous),
+        `Taxa de subscrição` = mean(subscreveu == "Sim")
+    )
+
+perfil_seg |>
+    gt() |>
+    fmt_number(c(`Idade média`, `Contactos (campanha)`,
+                 `Contactos anteriores`), decimals = 1) |>
+    fmt_number(c(`Saldo médio (€)`, `Saldo mediano (€)`), decimals = 0) |>
+    fmt_percent(c(Peso, `Taxa de subscrição`), decimals = 1) |>
+    tab_options(table.font.size = "small") |>
+    tab_source_note("Segmentos ordenados por dimensão decrescente.")
+```
+
+```{r}
+#| label: fig-perfil-segmentos
+#| fig-cap: "Distribuição das variáveis de segmentação por segmento"
+#| fig-height: 5
+
+bank |>
+    select(segmento, age, saldo_log, campaign, previous) |>
+    pivot_longer(-segmento, names_to = "variavel", values_to = "valor") |>
+    ggplot(aes(segmento, valor, fill = segmento)) +
+    geom_boxplot(outlier.size = 0.3, alpha = 0.85) +
+    facet_wrap(~variavel, scales = "free_y") +
+    scale_fill_brewer(palette = "Set2") +
+    labs(x = NULL, y = NULL) +
+    theme(legend.position = "none")
+```
+
+```{r}
+#| label: fig-taxa-segmento
+#| fig-cap: "Taxa de subscrição por segmento"
+#| fig-height: 3.5
+
+bank |>
+    group_by(segmento) |>
+    summarise(taxa = mean(subscreveu == "Sim"), n = n()) |>
+    ggplot(aes(segmento, taxa, fill = segmento)) +
+    geom_col() +
+    geom_hline(
+        yintercept = mean(bank$subscreveu == "Sim"),
+        linetype = 2, colour = "red"
+    ) +
+    geom_text(aes(label = scales::percent(taxa, accuracy = 0.1)), vjust = -0.4) +
+    scale_y_continuous(labels = scales::percent, expand = expansion(c(0, .15))) +
+    scale_fill_brewer(palette = "Set2") +
+    labs(x = NULL, y = "Taxa de subscrição") +
+    theme(legend.position = "none")
+```
+
+Lendo a @tbl-perfil em conjunto com a @fig-taxa-segmento, os quatro segmentos
+têm uma leitura económica clara:
+
+-   **Dois segmentos de poupança** --- o maior, de clientes mais jovens, e um
+    segundo de clientes mais velhos --- ambos com saldos positivos e taxas de
+    subscrição próximas da média global. São a massa do negócio.
+-   **Um segmento com saldo médio negativo**: clientes a descoberto. A taxa de
+    subscrição cai para cerca de metade da média. Faz sentido --- quem está a
+    descoberto não tem poupança para imobilizar num depósito a prazo. É uma
+    restrição de liquidez, não falta de interesse.
+-   **Um segmento pequeno de clientes sobre-contactados** (média de ~15 chamadas
+    na mesma campanha), com a **taxa de subscrição mais baixa de todas**. Este é
+    o resultado mais útil da segmentação: há **fadiga de campanha**. Insistir não
+    converte, gasta orçamento. O segmento identifica contas a **retirar** da
+    lista.
+
+::: callout-important
+## O que a segmentação é e o que não é
+
+Nada aqui é causal. O segmento de clientes a descoberto subscreve menos, mas o
+*clustering* não diz se é por restrição de liquidez, por perfil de risco ou por
+seleção do banco nos contactos. O *clustering* **descreve** e **organiza**; a
+identificação do efeito precisaria de variação exógena na atribuição dos
+contactos. É por isso que a segmentação é o ponto de partida da análise, não a
+conclusão.
+:::
+
+# Parte II --- Classificação: quem subscreve? {#sec-parte2}
+
+## Desenho da experiência
+
+Quatro decisões a fixar **antes** de estimar, para que a comparação entre
+técnicas seja honesta:
+
+**1. Amostra de trabalho.** O SVM tem custo aproximadamente quadrático em $n$;
+com 45.211 observações a aula não renderizaria. Usamos uma amostra aleatória de
+15.000 clientes para **todos** os modelos --- comparação entre pares. Quem tiver
+máquina e paciência pode aumentar `n_trab`.
+
+**2. Partição treino/teste estratificada.** 70/30, com `createDataPartition`,
+que preserva a proporção de subscritores nas duas partes. Com 11,7% de classe
+positiva, uma partição aleatória simples poderia desequilibrar as amostras.
+
+**3. Exclusão da `duration`.** A duração da chamada é o preditor mais forte do
+conjunto de dados --- e é **inutilizável**. Só se conhece depois de a chamada
+terminar: no momento da decisão de telefonar ainda não existe. Incluí-la é
+*data leakage*. Quantificamos o efeito na @sec-leakage.
+
+**4. Exclusão do `segmento`.** Deixamos a variável de fora do conjunto base para
+podermos testar, na @sec-segmento-util, se a segmentação da Parte I acrescenta
+alguma coisa à previsão.
+
+```{r}
+#| label: amostra-trabalho
+
+n_trab <- 15000 # <- aumentar se a maquina permitir
+
+set.seed(2026)
+dados <- bank |>
+    slice_sample(n = n_trab) |>
+    select(
+        subscreveu, age, job, marital, education, default, saldo_log,
+        housing, loan, contact, day, month, campaign, previous, poutcome,
+        segmento, duration
+    )
+
+preditores <- c(
+    "age", "job", "marital", "education", "default", "saldo_log",
+    "housing", "loan", "contact", "day", "month", "campaign",
+    "previous", "poutcome"
+)
+
+dm <- dados[, c("subscreveu", preditores)]
+
+set.seed(2026)
+ii <- as.vector(createDataPartition(dm$subscreveu, p = 0.7, list = FALSE))
+treino <- dm[ii, ]
+teste <- dm[-ii, ]
+yte <- teste$subscreveu
+
+c(treino = nrow(treino), teste = nrow(teste))
+rbind(
+    treino = round(prop.table(table(treino$subscreveu)), 4),
+    teste = round(prop.table(table(teste$subscreveu)), 4)
+)
+```
+
+Alguns algoritmos (k-NN, XGBoost) não aceitam fórmulas com fatores: precisam de
+uma **matriz numérica**. Construímos as variáveis indicatrizes uma vez, sobre o
+conjunto completo, e só depois partimos --- assim as colunas são as mesmas no
+treino e no teste. A padronização usa **médias e desvios do treino**, nunca do
+teste.
+
+```{r}
+#| label: matriz-desenho
+
+Xall <- model.matrix(subscreveu ~ ., data = dm)[, -1] # -1 remove a constante
+Xtr <- Xall[ii, ]
+Xte <- Xall[-ii, ]
+ytr <- dm$subscreveu[ii]
+
+mu <- colMeans(Xtr)
+sg <- apply(Xtr, 2, sd)
+sg[sg == 0] <- 1 # evita divisao por zero em indicatrizes raras
+
+Xtr_s <- scale(Xtr, center = mu, scale = sg)
+Xte_s <- scale(Xte, center = mu, scale = sg)
+
+dim(Xall)
+```
+
+```{r}
+#| label: lista-probs
+# guardamos a probabilidade prevista de "Sim" no conjunto de teste
+probs <- list()
+```
+
+## Regressão logística (referência econométrica)
+
+O ponto de partida natural: $\log\frac{p_i}{1-p_i} = x_i'\beta$. Interpretável,
+rápida, e com inferência. Serve de **referência** --- um método de aprendizagem
+automática só se justifica se bater a logística.
+
+```{r}
+#| label: logit
+
+m_log <- glm(subscreveu ~ ., data = treino, family = binomial)
+probs[["Logit"]] <- predict(m_log, newdata = teste, type = "response")
+
+cat("Observações:", nobs(m_log), "| AIC:", round(AIC(m_log), 1), "\n")
+```
+
+```{r}
+#| label: tbl-logit
+#| tbl-cap: "Regressão logística: 12 efeitos mais significativos (razões de probabilidades)"
+
+broom::tidy(m_log, exponentiate = TRUE, conf.int = TRUE) |>
+    filter(term != "(Intercept)") |>
+    arrange(p.value) |>
+    head(12) |>
+    select(term, estimate, conf.low, conf.high, p.value) |>
+    rename(
+        Variável = term, `Odds ratio` = estimate,
+        `IC 2,5%` = conf.low, `IC 97,5%` = conf.high, `valor-p` = p.value
+    ) |>
+    gt() |>
+    fmt_number(c(`Odds ratio`, `IC 2,5%`, `IC 97,5%`), decimals = 3) |>
+    fmt_scientific(`valor-p`, decimals = 2) |>
+    tab_options(table.font.size = "small")
+```
+
+As razões de probabilidades (*odds ratios*) leem-se como multiplicadores: um
+valor de 3 significa que as *odds* de subscrever triplicam. Confirma-se a
+exploratória --- `poutcome = success` domina tudo o resto.
+
+## Análise discriminante linear
+
+A LDA resolve o mesmo problema por outro caminho: assume que $x \mid y$ é normal
+multivariada com **a mesma matriz de covariâncias** nos dois grupos e aplica
+Bayes. Com essa hipótese, é mais eficiente que a logística; sem ela, é
+enviesada. Os preditores aqui são quase todos indicatrizes, logo claramente não
+normais --- a comparação mostra quanto isso custa.
+
+```{r}
+#| label: lda
+
+m_lda <- suppressWarnings(MASS::lda(subscreveu ~ ., data = treino))
+probs[["LDA"]] <- predict(m_lda, newdata = teste)$posterior[, "Sim"]
+```
+
+## k-vizinhos mais próximos
+
+Sem modelo: classifica cada cliente pela classe dominante entre os $k$ clientes
+mais parecidos. Exige padronização (usa distâncias) e sofre com a **maldição da
+dimensionalidade** --- em 40 dimensões, "vizinho" perde significado.
+
+```{r}
+#| label: knn
+
+m_knn <- knn3(x = Xtr_s, y = ytr, k = 25)
+probs[["k-NN (k=25)"]] <- predict(m_knn, Xte_s, type = "prob")[, "Sim"]
+```
+
+## Naive Bayes
+
+Aplica Bayes assumindo **independência condicional** entre preditores dado $y$.
+A hipótese é quase sempre falsa, mas o classificador costuma ordenar bem --- o
+que, como veremos na Parte III, é o que importa.
+
+```{r}
+#| label: naive-bayes
+
+m_nb <- naiveBayes(subscreveu ~ ., data = treino)
+probs[["Naive Bayes"]] <- predict(m_nb, newdata = teste, type = "raw")[, "Sim"]
+```
+
+## Árvore de decisão (CART)
+
+```{r}
+#| label: arvore-poda
+#| tbl-cap: "Tabela de complexidade (cp) da árvore completa"
+
+m_full <- rpart(subscreveu ~ .,
+    data = treino, method = "class",
+    control = rpart.control(cp = 0.0005, minbucket = 20)
+)
+
+head(round(m_full$cptable, 5), 8)
+
+cp_best <- m_full$cptable[which.min(m_full$cptable[, "xerror"]), "CP"]
+m_pod <- prune(m_full, cp = cp_best)
+
+cat("cp que minimiza o erro de validação cruzada:", round(cp_best, 5),
+    "| folhas após poda:", sum(m_pod$frame$var == "<leaf>"), "\n")
+```
+
+A poda por validação cruzada reduz a árvore a **duas folhas**, ou seja, a um
+único corte. Não é um erro do `rpart`: é consequência do desequilíbrio --- com
+11,7% de positivos, quase todos os cortes adicionais aumentam o erro de
+classificação estimado por validação cruzada. Para a aula usamos uma árvore de
+**profundidade 4**, que mantém estrutura visível e serve de ilustração.
+
+```{r}
+#| label: arvore
+
+m_tree <- rpart(subscreveu ~ .,
+    data = treino, method = "class",
+    control = rpart.control(cp = 0, maxdepth = 4, minbucket = 50)
+)
+probs[["Árvore (CART)"]] <- predict(m_tree, newdata = teste, type = "prob")[, "Sim"]
+
+cat("Folhas:", sum(m_tree$frame$var == "<leaf>"), "\n")
+```
+
+```{r}
+#| label: fig-arvore
+#| fig-cap: "Árvore de decisão de profundidade 4"
+#| fig-height: 5.5
+
+rpart.plot(m_tree,
+    type = 2, extra = 106, under = TRUE,
+    box.palette = "BuGn", tweak = 1.1, main = NULL
+)
+```
+
+Cada folha mostra a probabilidade estimada de subscrição e o peso da folha na
+amostra. A árvore é o único modelo desta lista que se lê em voz alta: o primeiro
+corte isola os clientes cuja campanha anterior terminou em `success` --- um grupo
+pequeno, com uma probabilidade de subscrição várias vezes superior à dos
+restantes --- e os cortes seguintes refinam por mês de contacto, tipo de contacto
+e idade. Essa transparência tem um preço: é o modelo com a AUC mais baixa da
+@tbl-comparacao.
+
+## Random forest
+
+Centenas de árvores, cada uma sobre uma amostra *bootstrap* e com um subconjunto
+aleatório de variáveis em cada corte. A média das árvores reduz drasticamente a
+variância. Perde-se a interpretabilidade da árvore única, ganha-se precisão.
+
+```{r}
+#| label: random-forest
+
+set.seed(2026)
+m_rf <- randomForest(subscreveu ~ .,
+    data = treino, ntree = 500, importance = TRUE
+)
+probs[["Random Forest"]] <- predict(m_rf, newdata = teste, type = "prob")[, "Sim"]
+
+m_rf
+```
+
+```{r}
+#| label: fig-importancia
+#| fig-cap: "Importância das variáveis (random forest)"
+#| fig-height: 4.5
+
+imp_rf <- randomForest::importance(m_rf) |>
+    as.data.frame() |>
+    rownames_to_column("variavel") |>
+    arrange(desc(MeanDecreaseGini))
+
+imp_rf |>
+    head(14) |>
+    ggplot(aes(reorder(variavel, MeanDecreaseGini), MeanDecreaseGini)) +
+    geom_col(fill = "steelblue") +
+    coord_flip() +
+    labs(x = NULL, y = "Redução média do índice de Gini")
+```
+
+## Máquina de vetores de suporte (SVM)
+
+Procura o hiperplano de margem máxima que separa as classes; com *kernel*
+radial, essa separação é feita num espaço de dimensão muito superior, o que
+permite fronteiras não lineares. O `e1071::svm` padroniza por omissão.
+
+```{r}
+#| label: svm
+
+set.seed(2026)
+m_svm <- svm(subscreveu ~ .,
+    data = treino, kernel = "radial", probability = TRUE
+)
+pr_svm <- predict(m_svm, newdata = teste, probability = TRUE)
+probs[["SVM (radial)"]] <- attr(pr_svm, "probabilities")[, "Sim"]
+
+cat("Vetores de suporte:", m_svm$tot.nSV, "de", nrow(treino),
+    "observações de treino\n")
+```
+
+Mais de um quarto das observações de treino acabam como vetores de suporte ---
+sinal de classes fortemente sobrepostas, sem fronteira nítida para maximizar.
+Com dados deste tipo, o SVM é de longe o modelo mais lento a estimar e não é o
+que melhor prevê.
+
+## Gradient boosting (XGBoost)
+
+Ao contrário da *random forest*, que estima árvores em paralelo e faz a média, o
+*boosting* estima árvores **em sequência**, cada uma a corrigir os erros das
+anteriores. É hoje o método de referência para dados tabulares. O número de
+iterações é um hiperparâmetro crítico (demasiadas = sobreajustamento) e
+escolhe-se por **validação cruzada**.
+
+```{r}
+#| label: xgboost
+
+dtrain <- xgb.DMatrix(Xtr, label = as.numeric(ytr == "Sim"), nthread = 2)
+dtest <- xgb.DMatrix(Xte, label = as.numeric(yte == "Sim"), nthread = 2)
+
+par_xgb <- list(
+    objective = "binary:logistic", eval_metric = "auc",
+    eta = 0.1, max_depth = 4, subsample = 0.8,
+    colsample_bytree = 0.8, nthread = 2
+)
+
+set.seed(2026)
+cv <- xgb.cv(
+    params = par_xgb, data = dtrain, nrounds = 300, nfold = 5,
+    early_stopping_rounds = 20, verbose = 0
+)
+
+el <- as.data.frame(cv$evaluation_log)
+nb_opt <- which.max(el$test_auc_mean)
+cat("Iterações ótimas:", nb_opt,
+    "| AUC em validação cruzada:", round(max(el$test_auc_mean), 4), "\n")
+
+m_xgb <- xgb.train(params = par_xgb, data = dtrain, nrounds = nb_opt, verbose = 0)
+probs[["XGBoost"]] <- predict(m_xgb, dtest)
+```
+
+```{r}
+#| label: fig-xgb-cv
+#| fig-cap: "AUC em treino e validação cruzada ao longo das iterações"
+#| fig-height: 3.5
+
+el |>
+    select(iter, Treino = train_auc_mean, `Validação cruzada` = test_auc_mean) |>
+    pivot_longer(-iter, names_to = "amostra", values_to = "auc") |>
+    ggplot(aes(iter, auc, colour = amostra)) +
+    geom_line(linewidth = 0.8) +
+    geom_vline(xintercept = nb_opt, linetype = 2) +
+    scale_colour_manual(values = c("Treino" = "grey50",
+                                   "Validação cruzada" = "firebrick")) +
+    labs(x = "Iteração", y = "AUC", colour = NULL)
+```
+
+A distância crescente entre as duas curvas é o **sobreajustamento** a acontecer
+em tempo real: a AUC no treino continua a subir, a de validação estabiliza. A
+linha tracejada marca onde paramos.
+
+## Comparação dos classificadores {#sec-comp-class}
+
+```{r}
+#| label: funcao-metricas
+
+metricas <- function(nome, prob, obs, limiar = 0.5) {
+    pred <- factor(ifelse(prob >= limiar, "Sim", "Nao"),
+        levels = c("Nao", "Sim")
+    )
+    cm <- confusionMatrix(pred, obs, positive = "Sim")
+    r <- roc(obs, prob, levels = c("Nao", "Sim"), direction = "<", quiet = TRUE)
+    tibble(
+        Modelo = nome,
+        `Acurácia` = unname(cm$overall["Accuracy"]),
+        Sensibilidade = unname(cm$byClass["Sensitivity"]),
+        Especificidade = unname(cm$byClass["Specificity"]),
+        `Precisão` = unname(cm$byClass["Precision"]),
+        F1 = unname(cm$byClass["F1"]),
+        `Acurácia equil.` = unname(cm$byClass["Balanced Accuracy"]),
+        AUC = as.numeric(auc(r))
+    )
+}
+```
+
+```{r}
+#| label: tbl-comparacao
+#| tbl-cap: "Comparação dos classificadores no conjunto de teste (limiar = 0,5)"
+
+comp <- bind_rows(Map(
+    \(nm, p) metricas(nm, p, yte),
+    names(probs), probs
+)) |>
+    arrange(desc(AUC))
+
+comp |>
+    gt() |>
+    fmt_number(where(is.numeric), decimals = 3) |>
+    data_color(columns = AUC, palette = c("white", "seagreen")) |>
+    tab_footnote(
+        "Sensibilidade = proporção dos subscritores que o modelo deteta. Precisão = proporção de acertos entre os classificados como 'Sim'.",
+        locations = cells_column_labels(Sensibilidade)
+    ) |>
+    tab_options(table.font.size = "small")
+```
+
+```{r}
+#| label: fig-roc
+#| fig-cap: "Curvas ROC dos classificadores (conjunto de teste)"
+#| fig-height: 5
+
+rocs <- lapply(probs, function(p) {
+    roc(yte, p, levels = c("Nao", "Sim"), direction = "<", quiet = TRUE)
+})
+
+ggroc(rocs, linewidth = 0.7) +
+    geom_abline(slope = 1, intercept = 1, linetype = 2, colour = "grey50") +
+    coord_equal() +
+    labs(
+        x = "Especificidade", y = "Sensibilidade", colour = "Modelo",
+        caption = "A diagonal corresponde a um classificador aleatório"
+    )
+```
+
+O que a @tbl-comparacao mostra:
+
+1.  **A acurácia é inútil aqui.** Todos os modelos ficam em torno de 89% --- ou
+    seja, praticamente a proporção de "Não" na amostra (88,3%). Pior: a acurácia
+    está **invertida** em relação à utilidade. O modelo com a acurácia mais alta
+    é também um dos que deteta menos subscritores, e o modelo com a acurácia
+    mais baixa (naive Bayes) é o que deteta mais. Com classes desequilibradas,
+    maximizar a acurácia é maximizar a capacidade de dizer "Não".
+2.  **A AUC separa os modelos.** Mede a capacidade de **ordenar**: é a
+    probabilidade de um subscritor aleatório receber uma pontuação superior à de
+    um não-subscritor. Não depende do limiar e é a métrica certa para um problema
+    de *targeting*.
+3.  **O boosting e a random forest ganham**, mas a margem sobre a logística é
+    modesta. Com ~40 preditores e muito ruído, o ganho de flexibilidade
+    não-linear é limitado. A logística continua a ser uma referência difícil de
+    bater --- e vem com inferência de graça.
+4.  **k-NN e a árvore única ficam claramente atrás.** O k-NN sofre a maldição da
+    dimensionalidade; a árvore única tem variância alta e perde para o conjunto
+    das suas próprias árvores.
+
+## O limiar não é 0,5
+
+O limiar de 0,5 é uma convenção, não um resultado. Minimiza a taxa de erro
+quando os dois tipos de erro custam o mesmo --- o que aqui é falso: perder um
+subscritor custa a margem do depósito; telefonar em vão custa um minuto de
+*call center*.
+
+```{r}
+#| label: tbl-limiares
+#| tbl-cap: "Efeito do limiar na regressão logística"
+
+p_log <- probs[["Logit"]]
+r_log <- rocs[["Logit"]]
+
+lim_youden <- as.numeric(coords(r_log, "best",
+    best.method = "youden", transpose = FALSE
+)["threshold"])
+lim_prev <- mean(treino$subscreveu == "Sim")
+
+tab_lim <- bind_rows(
+    metricas("Limiar 0,50 (convenção)", p_log, yte, 0.50),
+    metricas(sprintf("Limiar %.3f (prevalência)", lim_prev), p_log, yte, lim_prev),
+    metricas(sprintf("Limiar %.3f (Youden)", lim_youden), p_log, yte, lim_youden)
+) |>
+    select(-AUC)
+
+tab_lim |>
+    gt() |>
+    fmt_number(where(is.numeric), decimals = 3) |>
+    tab_options(table.font.size = "small")
+```
+
+Sem mudar uma única estimativa, só mexendo no limiar, a sensibilidade passa de
+cerca de um quarto dos subscritores para quase dois terços --- ao preço de muitos
+falsos positivos e de uma acurácia muito mais baixa. **Qual é o limiar certo?
+Depende dos custos.** É o que a Parte III resolve.
+
+```{r}
+#| label: fig-densidades
+#| fig-cap: "Distribuição das probabilidades previstas por classe real (XGBoost)"
+#| fig-height: 3.5
+
+tibble(p = probs[["XGBoost"]], y = yte) |>
+    ggplot(aes(p, fill = y)) +
+    geom_density(alpha = 0.55) +
+    geom_vline(xintercept = 0.5, linetype = 2) +
+    scale_fill_manual(values = c(Nao = "grey60", Sim = "firebrick")) +
+    labs(
+        x = "Probabilidade prevista de subscrição", y = "Densidade",
+        fill = "Subscreveu"
+    )
+```
+
+A @fig-densidades mostra o problema visualmente: as duas densidades sobrepõem-se
+muito e a maior parte da massa dos subscritores está **abaixo** de 0,5. O modelo
+ordena bem (AUC razoável) mas atribui probabilidades baixas em quase toda a
+amostra, porque o evento é raro. Classificar com corte em 0,5 desperdiça a
+informação que o modelo tem.
+
+# Parte III --- Da previsão à decisão: que contas contactar {#sec-parte3}
+
+A pergunta do banco não é "este cliente subscreve?" mas **"a quem telefono
+primeiro, com um orçamento de $m$ chamadas?"**. Esta é uma pergunta de
+**ordenação**, não de classificação, e tem uma resposta operacional: ordenar
+todos os clientes pela probabilidade prevista e descer a lista até esgotar o
+orçamento.
+
+```{r}
+#| label: melhor-modelo
+
+melhor <- comp$Modelo[1]
+p_best <- probs[[melhor]]
+cat("Modelo com maior AUC:", melhor, "\n")
+```
+
+## Tabela de decis: lift e captura
+
+```{r}
+#| label: tbl-decis
+#| tbl-cap: "Desempenho por decil de probabilidade prevista"
+
+taxa_global <- mean(yte == "Sim")
+
+ranking <- tibble(p = p_best, y = yte) |>
+    arrange(desc(p)) |>
+    mutate(posicao = row_number(), decil = ntile(posicao, 10))
+
+tab_decis <- ranking |>
+    group_by(Decil = decil) |>
+    summarise(
+        n = n(),
+        Subscritores = sum(y == "Sim"),
+        `Taxa no decil` = mean(y == "Sim"),
+        .groups = "drop"
+    ) |>
+    mutate(
+        Lift = `Taxa no decil` / taxa_global,
+        `Captura acumulada` = cumsum(Subscritores) / sum(Subscritores)
+    )
+
+tab_decis |>
+    gt() |>
+    fmt_percent(c(`Taxa no decil`, `Captura acumulada`), decimals = 1) |>
+    fmt_number(Lift, decimals = 2) |>
+    data_color(columns = Lift, palette = c("white", "darkorange")) |>
+    tab_options(table.font.size = "small") |>
+    tab_source_note(
+        sprintf("Taxa de subscrição global no conjunto de teste: %.1f%%.",
+            100 * taxa_global)
+    )
+```
+
+O **lift** do primeiro decil é a medida mais directa do valor do modelo: diz
+quantas vezes mais subscritores se encontram nos 10% melhor pontuados do que
+numa amostra aleatória do mesmo tamanho. A **captura acumulada** responde à
+pergunta orçamental: contactando os primeiros 30% da lista, que fração do total
+de subscritores se apanha?
+
+## Curva de ganhos
+
+```{r}
+#| label: fig-ganhos
+#| fig-cap: "Curva de ganhos acumulados: fração de subscritores captada por fração de clientes contactados"
+#| fig-height: 5
+
+curva_ganhos <- function(prob, obs, nome) {
+    o <- order(prob, decreasing = TRUE)
+    y <- obs[o] == "Sim"
+    tibble(
+        modelo = nome,
+        contactados = seq_along(y) / length(y),
+        captados = cumsum(y) / sum(y)
+    )
+}
+
+top3 <- comp$Modelo[1:3]
+
+dados_ganhos <- bind_rows(lapply(top3, \(nm) curva_ganhos(probs[[nm]], yte, nm))) |>
+    bind_rows(tibble(
+        modelo = "Aleatório", contactados = c(0, 1), captados = c(0, 1)
+    ))
+
+dados_ganhos |>
+    ggplot(aes(contactados, captados, colour = modelo,
+               linetype = modelo == "Aleatório")) +
+    geom_line(linewidth = 0.8) +
+    scale_linetype_manual(values = c("solid", "dashed"), guide = "none") +
+    scale_x_continuous(labels = scales::percent) +
+    scale_y_continuous(labels = scales::percent) +
+    labs(
+        x = "Clientes contactados (ordenados pela probabilidade prevista)",
+        y = "Subscritores captados", colour = NULL
+    )
+```
+
+## Qual é o número ótimo de chamadas?
+
+Agora os custos entram explicitamente. Com $c$ = custo por chamada e $r$ =
+margem por depósito subscrito, o lucro esperado de contactar os $m$ clientes
+melhor pontuados é
+$$
+\Pi(m) = r \cdot S(m) - c \cdot m
+$$ {#eq-lucro}
+
+onde $S(m)$ é o número de subscritores entre esses $m$. O ótimo é o $m$ que
+maximiza @eq-lucro --- e a condição de primeira ordem tem uma leitura
+económica imediata: **contactar até que a probabilidade marginal de subscrição
+iguale a razão custo/margem**, $p^* = c/r$. O limiar ótimo não vem da
+estatística, vem da economia do problema.
+
+```{r}
+#| label: fig-lucro
+#| fig-cap: "Lucro esperado em função da fração de clientes contactados"
+#| fig-height: 4.5
+
+custo <- 8 # euros por chamada (ilustrativo)
+margem <- 80 # euros de margem por depósito subscrito (ilustrativo)
+
+lucro_curva <- function(prob, obs, nome) {
+    o <- order(prob, decreasing = TRUE)
+    y <- obs[o] == "Sim"
+    tibble(
+        modelo = nome,
+        m = seq_along(y),
+        contactados = m / length(y),
+        lucro = margem * cumsum(y) - custo * m
+    )
+}
+
+lucros <- bind_rows(lapply(top3, \(nm) lucro_curva(probs[[nm]], yte, nm)))
+
+otimos <- lucros |>
+    group_by(modelo) |>
+    slice_max(lucro, n = 1, with_ties = FALSE) |>
+    ungroup()
+
+ggplot(lucros, aes(contactados, lucro, colour = modelo)) +
+    geom_line(linewidth = 0.8) +
+    geom_point(data = otimos, size = 2.5) +
+    geom_hline(yintercept = 0, colour = "grey40") +
+    scale_x_continuous(labels = scales::percent) +
+    labs(
+        x = "Clientes contactados", y = "Lucro esperado (€)", colour = NULL,
+        caption = sprintf("Custo por chamada: %d €; margem por subscrição: %d €. Pontos = ótimo de cada modelo.",
+            custo, margem)
+    )
+```
+
+```{r}
+#| label: tbl-politicas
+#| tbl-cap: "Comparação de políticas de contacto no conjunto de teste"
+
+n_te <- length(yte)
+s_tot <- sum(yte == "Sim")
+
+pol_otima <- otimos |> filter(modelo == melhor)
+
+tab_pol <- bind_rows(
+    tibble(
+        `Política` = "Contactar todos",
+        Chamadas = n_te,
+        Subscritores = s_tot,
+        Lucro = margem * s_tot - custo * n_te
+    ),
+    tibble(
+        `Política` = "Contactar 20% ao acaso",
+        Chamadas = round(0.2 * n_te),
+        Subscritores = round(0.2 * s_tot),
+        Lucro = margem * round(0.2 * s_tot) - custo * round(0.2 * n_te)
+    ),
+    tibble(
+        `Política` = sprintf("Contactar top %.0f%% segundo o modelo (%s)",
+            100 * pol_otima$contactados, melhor),
+        Chamadas = pol_otima$m,
+        Subscritores = round((pol_otima$lucro + custo * pol_otima$m) / margem),
+        Lucro = pol_otima$lucro
+    )
+) |>
+    mutate(
+        `Taxa de conversão` = Subscritores / Chamadas,
+        `Lucro por chamada` = Lucro / Chamadas
+    )
+
+tab_pol |>
+    gt() |>
+    fmt_number(c(Chamadas, Subscritores), decimals = 0, use_seps = TRUE) |>
+    fmt_currency(c(Lucro, `Lucro por chamada`), currency = "EUR", decimals = 2) |>
+    fmt_percent(`Taxa de conversão`, decimals = 1) |>
+    tab_options(table.font.size = "small")
+```
+
+::: callout-tip
+## A resposta à pergunta da aula
+
+A @tbl-politicas é o resultado prático de todo o documento. A mesma base de
+clientes, o mesmo orçamento, três políticas:
+
+-   **contactar todos** gasta chamadas em massa de clientes que nunca iriam
+    subscrever;
+-   **contactar ao acaso** reduz o custo mas reduz na mesma proporção os
+    subscritores captados;
+-   **contactar por ordem de probabilidade prevista** capta a maior parte dos
+    subscritores com uma fração das chamadas.
+
+O ganho não vem de prever melhor cada cliente individualmente --- as AUC da
+@tbl-comparacao não são espectaculares. Vem de **ordenar** corretamente a lista
+e de parar no ponto certo. Em problemas de recursos escassos, uma boa ordenação
+vale mais do que uma boa classificação.
+:::
+
+## Árvore com custos assimétricos
+
+Uma alternativa a mexer no limiar: dizer ao algoritmo, à partida, que os erros
+custam valores diferentes. O `rpart` aceita uma **matriz de perdas**.
+
+```{r}
+#| label: arvore-custos
+
+# perda: classificar um subscritor como "Nao" custa 5x mais que o inverso
+L <- matrix(c(0, 5, 1, 0), nrow = 2)
+
+m_cust <- rpart(subscreveu ~ .,
+    data = treino, method = "class",
+    parms = list(loss = L),
+    control = rpart.control(cp = 0.002, minbucket = 50)
+)
+
+cat("Folhas:", sum(m_cust$frame$var == "<leaf>"), "\n")
+table(
+    Previsto = predict(m_cust, newdata = teste, type = "class"),
+    Real = yte
+)
+```
+
+Com a mesma profundidade de informação, a árvore passa a identificar uma parte
+substancial dos subscritores --- em troca de falsos positivos. É a mesma escolha
+de @eq-lucro, feita dentro do algoritmo em vez de depois dele.
+
+# Extensões
+
+## Quanto vale a `duration`? O custo do data leakage {#sec-leakage}
+
+```{r}
+#| label: leakage
+
+dmd <- dm
+dmd$duration <- dados$duration
+
+m_log_d <- glm(subscreveu ~ ., data = dmd[ii, ], family = binomial)
+p_d <- predict(m_log_d, newdata = dmd[-ii, ], type = "response")
+
+auc_sem <- as.numeric(auc(rocs[["Logit"]]))
+auc_com <- as.numeric(auc(roc(yte, p_d,
+    levels = c("Nao", "Sim"), direction = "<", quiet = TRUE
+)))
+
+tibble(
+    `Especificação` = c("Sem `duration` (utilizável)",
+                        "Com `duration` (data leakage)"),
+    AUC = c(auc_sem, auc_com)
+) |>
+    gt() |>
+    fmt_number(AUC, decimals = 4) |>
+    tab_options(table.font.size = "small")
+```
+
+O salto na AUC é grande e é **inteiramente ilusório** para efeitos de decisão. A
+`duration` só existe depois da chamada: um modelo que a use produz uma AUC
+excelente em validação e é inútil em produção, porque no momento de decidir a
+quem telefonar essa coluna está vazia. Muitos resultados publicados com este
+conjunto de dados reportam AUC acima de 0,90 precisamente por aqui. **A pergunta
+a fazer a qualquer preditor forte é: esta informação está disponível no momento
+da decisão?**
+
+## A segmentação da Parte I melhora a previsão? {#sec-segmento-util}
+
+Teste direto: acrescentar o `segmento` do k-means como preditor da logística e
+comparar.
+
+```{r}
+#| label: valor-segmento
+
+dms <- dm
+dms$segmento <- dados$segmento
+
+m_log_s <- glm(subscreveu ~ ., data = dms[ii, ], family = binomial)
+p_s <- predict(m_log_s, newdata = dms[-ii, ], type = "response")
+
+auc_s <- as.numeric(auc(roc(yte, p_s,
+    levels = c("Nao", "Sim"), direction = "<", quiet = TRUE
+)))
+
+cat("AUC sem segmento:", round(auc_sem, 4),
+    "| com segmento:", round(auc_s, 4), "\n")
+
+anova(m_log, m_log_s, test = "Chisq")
+```
+
+O resultado esperado é um ganho pequeno ou nulo --- e a razão é instrutiva: o
+segmento é uma **função determinística** de `age`, `saldo_log`, `campaign` e
+`previous`, que já estão no modelo. O k-means apenas discretizou informação já
+disponível. O *clustering* não cria informação nova: **reorganiza-a**. O seu
+valor está na interpretação, na comunicação e na definição de políticas
+comerciais diferenciadas por segmento --- não no acréscimo de poder preditivo.
+
+# Síntese
+
+**Parte I --- segmentação**
+
+| Método | Ideia | Quando usar |
+|------------------|---------------------------|---------------------------|
+| k-means | minimiza variância intra-grupo | base: rápido, escalável, grupos esféricos |
+| Hierárquico (Ward) | funde grupos sequencialmente | quando se quer ver a estrutura a várias escalas |
+| PAM (k-medoids) | representantes reais, dissemelhanças | *outliers*, ou distâncias não euclidianas |
+| Mistura de gaussianas | modelo probabilístico, EM | grupos elípticos, pertença probabilística, BIC |
+| DBSCAN | densidade, admite ruído | grupos de forma arbitrária e bem separados |
+| Gower + PAM | distância para dados mistos | variáveis categóricas e numéricas juntas |
+
+Resultados nestes dados: k-means e Ward concordam fortemente; PAM e a mistura de
+gaussianas afastam-se; o DBSCAN não encontra estrutura de densidade. **Mudar a
+distância (Gower) altera a segmentação muito mais do que mudar o algoritmo.**
+
+**Parte II --- classificação**
+
+A ordenação por AUC é liderada pelos métodos de conjunto (*boosting* e *random
+forest*), mas a margem sobre a regressão logística é modesta. A logística
+mantém-se como referência obrigatória: é rápida, interpretável e traz inferência.
+A acurácia é uma métrica enganadora com classes desequilibradas.
+
+**Parte III --- decisão**
+
+O valor do modelo não está em classificar, está em **ordenar**. Com um orçamento
+de chamadas, contactar por ordem decrescente de probabilidade prevista até
+$p^* = c/r$ domina claramente contactar todos ou contactar ao acaso.
+
+**Três erros a não cometer**
+
+1.  Avaliar classes desequilibradas pela acurácia.
+2.  Usar preditores que não existem no momento da decisão (*data leakage*).
+3.  Comparar métodos de *clustering* apenas com a métrica que um deles otimiza.
+
+## Resultados guardados para os slides
+
+Os slides da aula (`ML_clustering_slides.qmd`) não repetem os cálculos: leem os
+objetos que este documento guarda em `aula12_resultados.rds`. Assim os números
+nos slides são **exatamente** os mesmos do documento, e os slides renderizam em
+segundos. **Renderize este ficheiro antes dos slides.**
+
+```{r}
+#| label: guardar-resultados
+
+saveRDS(
+    list(
+        # Parte I
+        sil_k = sil_k,
+        km = km, X = X, hc = hc,
+        comp_clust = comp_clust, ari = ari, grelha = grelha,
+        perfil_gower = perfil_gower,
+        ari_gower = adjustedRandIndex(pam_gow$clustering, km$cluster),
+        sil_gower = pam_gow$silinfo$avg.width,
+        perfil_seg = perfil_seg,
+        seg_dados = bank |>
+            select(segmento, age, saldo_log, campaign, previous, subscreveu),
+        k_opt = k_opt,
+        # Parte II
+        comp = comp, probs = probs, yte = yte, rocs = rocs,
+        m_tree = m_tree, imp_rf = imp_rf, el = el, nb_opt = nb_opt,
+        tab_lim = tab_lim, lim_prev = lim_prev, lim_youden = lim_youden,
+        n_trab = n_trab,
+        # Parte III
+        melhor = melhor, taxa_global = taxa_global,
+        tab_decis = tab_decis, dados_ganhos = dados_ganhos,
+        lucros = lucros, otimos = otimos, tab_pol = tab_pol,
+        custo = custo, margem = margem,
+        # Extensões
+        auc_sem = auc_sem, auc_com = auc_com, auc_seg = auc_s,
+        lr_seg = anova(m_log, m_log_s, test = "Chisq")
+    ),
+    file = "aula12_resultados.rds"
+)
+
+cat("Guardado em aula12_resultados.rds\n")
+```
+
+# Exercícios
+
+1.  Altere `k_opt` para 5 e 6 e reinterprete os segmentos. A fadiga de campanha
+    continua a aparecer como segmento próprio?
+2.  Repita a segmentação incluindo a `duration` nas variáveis. Como mudam os
+    segmentos? Porque é que esta segmentação não serve para decidir a quem
+    telefonar?
+3.  Na distância de Gower, acrescente `default` e `contact`. Compare o ARI com a
+    solução atual.
+4.  Afine o `k` do k-NN por validação cruzada com `caret::train()`. Consegue
+    aproximar-se da logística?
+5.  Reestime a *random forest* com `classwt` ou `sampsize` para corrigir o
+    desequilíbrio. O que acontece à sensibilidade e à AUC?
+6.  Faça variar `custo` e `margem` na @fig-lucro. Para que razão $c/r$ deixa de
+    valer a pena fazer a campanha?
+7.  Estime um modelo apenas no segmento sobre-contactado. Os preditores da
+    subscrição são os mesmos que no resto da base?
+
+# Referências
+
+-   Moro, S., Laureano, R. e Cortez, P. (2011), *Using Data Mining for Bank
+    Direct Marketing: An Application of the CRISP-DM Methodology*, Proceedings of
+    ESM'2011, 117--121.
+-   Moro, S., Cortez, P. e Rita, P. (2014), *A data-driven approach to predict
+    the success of bank telemarketing*, **Decision Support Systems**, 62, 22--31.
+-   James, G., Witten, D., Hastie, T. e Tibshirani, R. (2021), *An Introduction
+    to Statistical Learning*, 2ª ed., Springer --- caps. 4, 8 e 12.
+-   Hastie, T., Tibshirani, R. e Friedman, J. (2009), *The Elements of
+    Statistical Learning*, 2ª ed., Springer --- caps. 13 e 14.
+-   Kaufman, L. e Rousseeuw, P. (1990), *Finding Groups in Data*, Wiley.
+-   Tibshirani, R., Walther, G. e Hastie, T. (2001), *Estimating the number of
+    clusters in a data set via the gap statistic*, **JRSS-B**, 63(2), 411--423.
+
+```{r}
+#| label: sessao
+#| code-fold: true
+sessionInfo()
+```

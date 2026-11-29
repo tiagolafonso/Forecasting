@@ -1,0 +1,932 @@
+---
+title: "Clustering e Classificação"
+subtitle: "Segmentação de clientes e escolha de contas a contactar"
+author: "Tiago Afonso"
+date: today
+lang: pt
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    embed-resources: true
+    incremental: false
+    smaller: true
+    scrollable: true
+    width: 1280
+    height: 760
+    fig-align: center
+    transition: fade
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+
+library(tidyverse)
+library(gt)
+library(pROC)
+library(rpart.plot)
+library(factoextra)
+
+theme_set(theme_minimal(base_size = 16))
+
+if (!file.exists("aula12_resultados.rds")) {
+    stop(
+        "Falta o ficheiro 'aula12_resultados.rds'.\n",
+        "Renderize primeiro o documento ML_clustering.qmd:\n",
+        "    quarto render ML_clustering.qmd"
+    )
+}
+
+r <- readRDS("aula12_resultados.rds")
+
+tab_slide <- function(x, ...) {
+    x |>
+        gt(...) |>
+        tab_options(
+            table.font.size = pct(62),
+            data_row.padding = px(2),
+            table.width = pct(100)
+        )
+}
+```
+
+# Mapa da aula
+
+## Dois problemas, uma base de dados
+
+::: columns
+::: {.column width="50%"}
+### Não supervisionado
+
+**Clustering** --- não há variável dependente
+
+> Que **tipos de cliente** existem nesta base?
+
+Técnica central: **k-means**
+:::
+
+::: {.column width="50%"}
+### Supervisionado
+
+**Classificação** --- há variável dependente
+
+> **Quem** subscreve o produto?\
+> **A quem** devo telefonar?
+
+Técnica central: comparação de 8 modelos
+:::
+:::
+
+. . .
+
+E, em ambos os casos, a pergunta que interessa:
+
+> Não "o método X funciona?", mas **"qual dos métodos funciona melhor neste
+> problema, e porquê?"**
+
+## Os dados: reais, portugueses, públicos
+
+**Bank Marketing Dataset** --- campanhas de telemarketing de um **banco de
+retalho português**, maio 2008 a novembro 2010.
+
+-   **45.211 clientes**, 16 variáveis explicativas
+-   Repositório: [UCI ML Repository, dataset
+    222](https://archive.ics.uci.edu/dataset/222/bank+marketing) · espelho no
+    [Kaggle](https://www.kaggle.com/datasets/janiobachmann/bank-marketing-dataset)
+-   Moro, Laureano e Cortez (2011); Moro, Cortez e Rita (2014), *Decision
+    Support Systems*
+
+| Grupo | Variáveis |
+|-------------------|-----------------------------------------------------|
+| Cliente | `age`, `job`, `marital`, `education`, `balance`, `housing`, `loan`, `default` |
+| Campanha atual | `contact`, `day`, `month`, `duration`, `campaign` |
+| Histórico | `pdays`, `previous`, `poutcome` |
+| **Alvo** | `y` --- subscreveu **depósito a prazo**? |
+
+## A variável a prever está desequilibrada
+
+```{r}
+#| label: fig-alvo
+#| fig-width: 9
+#| fig-height: 3.4
+
+tibble(
+    classe = c("Não subscreveu", "Subscreveu"),
+    p = c(1 - 0.1170, 0.1170)
+) |>
+    ggplot(aes(p, fct_rev(classe), fill = classe)) +
+    geom_col(width = 0.6) +
+    geom_text(aes(label = scales::percent(p, accuracy = 0.1)),
+        hjust = -0.1, size = 6
+    ) +
+    scale_x_continuous(labels = scales::percent, limits = c(0, 1.05)) +
+    scale_fill_manual(values = c("Não subscreveu" = "grey65",
+                                 "Subscreveu" = "firebrick")) +
+    labs(x = NULL, y = NULL) +
+    theme(legend.position = "none")
+```
+
+::: callout-warning
+## Guardem este número
+
+Um modelo que diga **sempre "Não"** acerta **88,3%** das vezes. Qualquer
+avaliação por acurácia vai começar daqui.
+:::
+
+# Parte I --- Segmentação de clientes
+
+## O que o k-means faz
+
+$$
+\min_{C_1,\dots,C_k} \sum_{j=1}^{k} \sum_{i \in C_j} \lVert x_i - \mu_j \rVert^2
+$$
+
+Três consequências práticas desta fórmula:
+
+1.  Usa **distâncias euclidianas** → as variáveis têm de ser **padronizadas**,
+    senão a de maior variância domina tudo.
+2.  Minimiza a variância **dentro** dos grupos → tende a produzir grupos
+    **esféricos e de tamanho semelhante**.
+3.  É resolvido por um algoritmo iterativo sensível à **inicialização** →
+    `nstart` alto e `set.seed()`.
+
+. . .
+
+``` r
+X <- scale(bank[, c("age", "saldo_log", "campaign", "previous")])
+km <- kmeans(X, centers = 4, nstart = 50, iter.max = 50)
+```
+
+## Que variáveis entram na segmentação?
+
+Decisão **substantiva**, não técnica.
+
+| Variável | Porquê |
+|---------------|---------------------------------------------------------|
+| `age` | posição no ciclo de vida |
+| `saldo_log` | riqueza / liquidez --- log **com sinal**, porque 8,3% têm saldo negativo |
+| `campaign` | intensidade do contacto na campanha atual |
+| `previous` | histórico de contactos anteriores |
+
+. . .
+
+::: callout-important
+## Porque é que a `duration` fica de fora
+
+A duração da chamada só se conhece **depois** de telefonar. Um segmento que
+dependa dela não serve para decidir **a quem** telefonar.
+:::
+
+## Quantos grupos? Três critérios, três respostas
+
+::: columns
+::: {.column width="55%"}
+```{r}
+#| label: fig-sil-k
+#| fig-width: 6.5
+#| fig-height: 4.6
+
+r$sil_k |>
+    ggplot(aes(k, silhueta)) +
+    geom_line(colour = "steelblue", linewidth = 1) +
+    geom_point(size = 2.5, colour = "steelblue") +
+    geom_point(
+        data = ~ filter(.x, k == r$k_opt),
+        size = 5, colour = "firebrick"
+    ) +
+    scale_x_continuous(breaks = 2:10) +
+    labs(x = "Número de grupos (k)", y = "Silhueta média")
+```
+:::
+
+::: {.column width="45%"}
+-   **Cotovelo (WSS)**: critério visual, não é um teste
+-   **Silhueta**: $s_i = \dfrac{b_i - a_i}{\max(a_i, b_i)}$
+-   **Gap statistic**: compara com a hipótese nula de **ausência de estrutura**
+
+. . .
+
+A silhueta é **plana entre 4 e 6**. Não há um $k$ obviamente certo --- é o
+normal em dados de clientes: não há "espécies", há um *continuum*.
+:::
+:::
+
+. . .
+
+Escolhemos $k = 4$: patamar alto da silhueta, cotovelo estabiliza, e --- razão
+que não é menos científica --- **quatro segmentos são geríveis por uma equipa
+comercial**.
+
+## Os quatro segmentos
+
+```{r}
+#| label: tbl-perfil-slide
+
+r$perfil_seg |>
+    select(Segmento, n, Peso, `Idade média`, `Saldo médio (€)`,
+           `Contactos (campanha)`, `Taxa de subscrição`) |>
+    tab_slide() |>
+    fmt_number(c(`Idade média`, `Contactos (campanha)`), decimals = 1) |>
+    fmt_number(`Saldo médio (€)`, decimals = 0) |>
+    fmt_number(n, decimals = 0, use_seps = TRUE) |>
+    fmt_percent(c(Peso, `Taxa de subscrição`), decimals = 1) |>
+    data_color(columns = `Taxa de subscrição`,
+               palette = c("white", "seagreen"))
+```
+
+. . .
+
+Dois segmentos de poupança (jovens e maduros), um de **clientes a descoberto** e
+um pequeno de **sobre-contactados**.
+
+## Visto de outra maneira
+
+```{r}
+#| label: fig-perfil-slide
+#| fig-width: 11
+#| fig-height: 4.6
+
+r$seg_dados |>
+    select(segmento, age, saldo_log, campaign, previous) |>
+    pivot_longer(-segmento, names_to = "variavel", values_to = "valor") |>
+    ggplot(aes(segmento, valor, fill = segmento)) +
+    geom_boxplot(outlier.size = 0.2, alpha = 0.85) +
+    facet_wrap(~variavel, scales = "free_y", nrow = 1) +
+    scale_fill_brewer(palette = "Set2") +
+    labs(x = NULL, y = NULL) +
+    theme(legend.position = "none")
+```
+
+## E a taxa de subscrição?
+
+```{r}
+#| label: fig-taxa-seg-slide
+#| fig-width: 9
+#| fig-height: 4
+
+r$seg_dados |>
+    group_by(segmento) |>
+    summarise(taxa = mean(subscreveu == "Sim")) |>
+    ggplot(aes(segmento, taxa, fill = segmento)) +
+    geom_col() +
+    geom_hline(
+        yintercept = mean(r$seg_dados$subscreveu == "Sim"),
+        linetype = 2, colour = "red"
+    ) +
+    geom_text(aes(label = scales::percent(taxa, accuracy = 0.1)),
+        vjust = -0.4, size = 5.5
+    ) +
+    scale_y_continuous(labels = scales::percent,
+                       expand = expansion(c(0, .18))) +
+    scale_fill_brewer(palette = "Set2") +
+    labs(x = NULL, y = "Taxa de subscrição",
+         caption = "Linha vermelha: média global") +
+    theme(legend.position = "none")
+```
+
+## A leitura económica
+
+-   **Segmentos de poupança** (80% da base): saldos positivos, taxas próximas da
+    média. São a massa do negócio.
+
+. . .
+
+-   **Segmento a descoberto**: saldo médio **negativo**, taxa a cair para
+    **metade** da média. Não é falta de interesse --- é **restrição de
+    liquidez**: quem está a descoberto não imobiliza poupança num depósito a
+    prazo.
+
+. . .
+
+-   **Segmento sobre-contactado**: média de ~15 chamadas na mesma campanha, e a
+    **taxa mais baixa de todas (4,3%)**. Há **fadiga de campanha**: insistir não
+    converte, gasta orçamento.
+
+. . .
+
+::: callout-tip
+## O resultado accionável
+
+O último segmento identifica contas a **retirar** da lista de contactos. É a
+primeira recomendação concreta que sai da análise --- e saiu de um método que não
+usou a variável resposta.
+:::
+
+## Mas atenção: isto não é causal
+
+::: callout-important
+O segmento a descoberto subscreve menos. O *clustering* **não diz** se é por
+restrição de liquidez, por perfil de risco, ou por seleção do próprio banco nos
+contactos que fez.
+
+O *clustering* **descreve** e **organiza**. Identificar o efeito exigiria
+variação exógena na atribuição dos contactos.
+
+**A segmentação é o ponto de partida da análise, não a conclusão.**
+:::
+
+# Comparação de técnicas de clustering
+
+## Cinco algoritmos, os mesmos dados
+
+| Método | Ideia central | Hipótese implícita |
+|--------------------|---------------------------|-------------------------|
+| **k-means** | minimiza variância intra-grupo | grupos esféricos, tamanhos parecidos |
+| **Hierárquico (Ward)** | funde grupos sequencialmente | idem, mas dá toda a hierarquia |
+| **PAM (k-medoids)** | representantes **reais**, dissemelhanças | robusto a *outliers* |
+| **Mistura de gaussianas** | verosimilhança, algoritmo EM | grupos elípticos; dá **probabilidades** |
+| **DBSCAN** | regiões densas, admite **ruído** | grupos separados por vazios |
+
+Todos sobre a mesma amostra de 2.000 clientes e a mesma matriz de distâncias ---
+só assim a comparação é justa.
+
+## Qualidade interna
+
+```{r}
+#| label: tbl-comp-clust-slide
+
+r$comp_clust |>
+    tab_slide() |>
+    fmt_number(`Silhueta média`, decimals = 3) |>
+    fmt_percent(c(`Ruído`, `Grupo maior`), decimals = 1) |>
+    data_color(columns = `Silhueta média`,
+               palette = c("white", "steelblue"))
+```
+
+. . .
+
+::: callout-warning
+## Cuidado com esta tabela
+
+A silhueta mais alta é a do **k-means**. Não é surpresa: a silhueta é construída
+sobre **distâncias euclidianas**, a mesma métrica que o k-means otimiza.
+
+**Comparar métodos com a métrica que um deles maximiza enviesa a comparação a
+favor desse método.** Por isso olhamos também para a concordância entre
+partições.
+:::
+
+## Concordam uns com os outros?
+
+::: columns
+::: {.column width="58%"}
+```{r}
+#| label: fig-ari-slide
+#| fig-width: 6.6
+#| fig-height: 4.8
+
+curto <- c("k-means", "Ward", "PAM", "GMM", "DBSCAN")
+a <- r$ari
+dimnames(a) <- list(curto, curto)
+
+as.data.frame(a) |>
+    rownames_to_column("m1") |>
+    pivot_longer(-m1, names_to = "m2", values_to = "ari") |>
+    mutate(
+        m1 = factor(m1, levels = curto),
+        m2 = factor(m2, levels = rev(curto))
+    ) |>
+    ggplot(aes(m1, m2, fill = ari)) +
+    geom_tile(colour = "white") +
+    geom_text(aes(label = sprintf("%.2f", ari)), size = 5) +
+    scale_fill_gradient(low = "white", high = "steelblue", limits = c(0, 1)) +
+    labs(x = NULL, y = NULL, fill = "ARI") +
+    theme(legend.position = "none")
+```
+:::
+
+::: {.column width="42%"}
+**Índice de Rand ajustado**: concordância entre duas partições, corrigida pelo
+acaso. $1$ = idênticas, $0$ = ao nível do acaso.
+
+. . .
+
+-   **k-means e Ward quase coincidem (0,82)** --- não é coincidência: ambos
+    minimizam variância intra-grupo.
+-   **PAM e mistura de gaussianas afastam-se**: funções objetivo diferentes.
+-   **DBSCAN abaixo de 0,2 contra todos.**
+:::
+:::
+
+## Porque é que o DBSCAN falha aqui
+
+```{r}
+#| label: fig-dbscan-slide
+#| fig-width: 10
+#| fig-height: 3.8
+
+r$grelha |>
+    pivot_longer(c(grupos, ruido)) |>
+    mutate(name = recode(name,
+        grupos = "Nº de grupos encontrados",
+        ruido = "Proporção classificada como ruído"
+    )) |>
+    ggplot(aes(eps, value)) +
+    geom_line(colour = "firebrick", linewidth = 1) +
+    geom_point(colour = "firebrick", size = 1.8) +
+    facet_wrap(~name, scales = "free_y") +
+    labs(x = "eps (raio da vizinhança)", y = NULL)
+```
+
+Com `eps` pequeno: muitos grupos minúsculos e **metade da amostra é ruído**. Com
+`eps` grande: o ruído desaparece mas tudo colapsa **num único grupo com mais de
+90% dos clientes**. Não há zona intermédia.
+
+> Estes dados são **uma nuvem densa com caudas**, não ilhas de densidade.
+> Saber quando um método *não* se aplica é tão útil como saber quando se aplica.
+
+## Dados mistos: mudar de distância
+
+O k-means só aceita variáveis numéricas. Mas `job`, `marital`, `education`,
+`housing` e `loan` descrevem o cliente melhor do que idade e saldo sozinhos.
+
+A **distância de Gower** trata cada variável conforme o seu tipo e faz a média.
+
+```{r}
+#| label: tbl-gower-slide
+
+r$perfil_gower |>
+    tab_slide() |>
+    fmt_number(c(Idade, `Saldo (€)`), decimals = 0) |>
+    fmt_percent(c(`% crédito habitação`, `% ensino superior`,
+                  `Taxa subscrição`), decimals = 1)
+```
+
+```{r}
+#| label: gower-ari-txt
+#| output: asis
+cat(sprintf(
+    "\nARI contra o k-means numérico: **%.3f**.\n",
+    r$ari_gower
+))
+```
+
+## A lição da Parte I
+
+::: callout-note
+## Mudar a **distância** altera a segmentação muito mais do que mudar o **algoritmo**
+
+-   k-means vs. Ward (algoritmos diferentes, mesma métrica): ARI **0,82**
+-   k-means vs. Gower + PAM (mesma lógica, métrica diferente): ARI **0,09**
+
+A escolha de **variáveis** e de **métrica de dissemelhança** é a decisão de
+modelação que mais pesa no resultado. A escolha do algoritmo é secundária.
+:::
+
+. . .
+
+É o oposto do que normalmente se discute em tutoriais de *machine learning*, onde
+a conversa é quase toda sobre o algoritmo.
+
+# Parte II --- Quem subscreve?
+
+## A pergunta muda
+
+Agora há variável dependente: `subscreveu` $\in \{$Não, Sim$\}$.
+
+**Quatro decisões fixadas antes de estimar**, para que a comparação seja honesta:
+
+1.  **Amostra de trabalho de 15.000 clientes** --- o SVM tem custo quadrático em
+    $n$. A mesma amostra para **todos** os modelos.
+2.  **Partição 70/30 estratificada** (`createDataPartition`), que preserva os
+    11,7% de positivos nas duas partes.
+3.  **Sem `duration`** --- *data leakage*. Voltamos a isto no fim.
+4.  **Sem `segmento`** --- deixado de fora para podermos testar se a Parte I
+    acrescenta alguma coisa.
+
+``` r
+ii <- createDataPartition(dm$subscreveu, p = 0.7, list = FALSE)
+treino <- dm[ii, ]; teste <- dm[-ii, ]
+```
+
+## Oito modelos
+
+| Modelo | Natureza | O que assume |
+|-----------------|-----------------|--------------------------------------|
+| **Logit** | paramétrico | linearidade no *log-odds*; é a **referência** |
+| **LDA** | paramétrico | normalidade e covariâncias iguais |
+| **k-NN** | não paramétrico | que "vizinho" é informativo em 40 dimensões |
+| **Naive Bayes** | probabilístico | independência condicional (falsa, quase sempre) |
+| **Árvore (CART)** | não paramétrico | fronteiras em escada; **interpretável** |
+| **Random forest** | conjunto | média de 500 árvores → menos variância |
+| **SVM radial** | margem máxima | fronteira não linear num espaço de alta dimensão |
+| **XGBoost** | conjunto | árvores **em sequência**, cada uma corrige a anterior |
+
+## Resultados
+
+```{r}
+#| label: tbl-comp-slide
+
+r$comp |>
+    select(Modelo, `Acurácia`, Sensibilidade, `Precisão`, F1, AUC) |>
+    tab_slide() |>
+    fmt_number(where(is.numeric), decimals = 3) |>
+    data_color(columns = AUC, palette = c("white", "seagreen")) |>
+    data_color(columns = `Acurácia`, palette = c("white", "grey80"))
+```
+
+. . .
+
+::: callout-warning
+## Reparem na coluna da acurácia
+
+Todos os modelos ficam em torno de **89%** --- praticamente a proporção de "Não"
+na amostra (88,3%). A acurácia **não distingue** os modelos.
+:::
+
+## A armadilha da acurácia
+
+```{r}
+#| label: fig-acur-sens
+#| fig-width: 9
+#| fig-height: 4.8
+
+r$comp |>
+    ggplot(aes(`Acurácia`, Sensibilidade)) +
+    geom_point(size = 3.5, colour = "firebrick") +
+    ggrepel::geom_text_repel(aes(label = Modelo), size = 4.5, seed = 1,
+                             box.padding = 0.6, min.segment.length = 0.3) +
+    scale_x_continuous(labels = scales::percent,
+                       expand = expansion(mult = 0.10)) +
+    scale_y_continuous(labels = scales::percent,
+                       expand = expansion(mult = 0.12)) +
+    labs(
+        x = "Acurácia", y = "Sensibilidade",
+        caption = "Sensibilidade = proporção dos subscritores que o modelo deteta"
+    )
+```
+
+O modelo com a acurácia **mais alta** é dos que deteta **menos** subscritores; o
+de acurácia mais baixa (naive Bayes) é o que deteta **mais**. Com classes
+desequilibradas, **maximizar a acurácia é maximizar a capacidade de dizer
+"Não"**.
+
+## A métrica certa: AUC e a curva ROC
+
+```{r}
+#| label: fig-roc-slide
+#| fig-width: 8.5
+#| fig-height: 5
+
+ggroc(r$rocs, linewidth = 0.9) +
+    geom_abline(slope = 1, intercept = 1, linetype = 2, colour = "grey50") +
+    coord_equal() +
+    labs(x = "Especificidade", y = "Sensibilidade", colour = NULL)
+```
+
+A **AUC** é a probabilidade de um subscritor aleatório receber pontuação
+superior à de um não-subscritor: mede a capacidade de **ordenar**, e não depende
+do limiar.
+
+## O limiar não é 0,5
+
+```{r}
+#| label: tbl-lim-slide
+
+r$tab_lim |>
+    rename(Limiar = Modelo) |>
+    tab_slide() |>
+    fmt_number(where(is.numeric), decimals = 3) |>
+    data_color(columns = Sensibilidade, palette = c("white", "firebrick"))
+```
+
+. . .
+
+Sem mudar **uma única estimativa**, só mexendo no limiar, a sensibilidade passa
+de **24%** para **65%** dos subscritores --- ao preço de muitos falsos positivos.
+
+. . .
+
+> O limiar de 0,5 minimiza a taxa de erro **quando os dois tipos de erro custam o
+> mesmo**. Aqui não custam. **Qual é o limiar certo? Depende dos custos.**
+
+## O que pesa na previsão
+
+::: columns
+::: {.column width="55%"}
+```{r}
+#| label: fig-imp-slide
+#| fig-width: 6.4
+#| fig-height: 4.8
+
+r$imp_rf |>
+    head(12) |>
+    ggplot(aes(reorder(variavel, MeanDecreaseGini), MeanDecreaseGini)) +
+    geom_col(fill = "steelblue") +
+    coord_flip() +
+    labs(x = NULL, y = "Redução média do índice de Gini")
+```
+:::
+
+::: {.column width="45%"}
+Importância na *random forest*.
+
+`poutcome` --- ter aceitado numa campanha anterior --- é o preditor mais
+informativo em termos substantivos.
+
+`month` e `day` aparecem no topo porque capturam o **calendário da campanha**: o
+banco não contactou toda a gente ao mesmo tempo.
+:::
+:::
+
+## A árvore: o único modelo que se lê em voz alta
+
+```{r}
+#| label: fig-arvore-slide
+#| fig-width: 11
+#| fig-height: 4.8
+
+rpart.plot(r$m_tree,
+    type = 2, extra = 106, under = TRUE,
+    box.palette = "BuGn", tweak = 1.25, main = NULL
+)
+```
+
+Transparência total --- e a **AUC mais baixa** das oito. É o compromisso
+permanente entre interpretabilidade e capacidade preditiva.
+
+# Parte III --- Que contas contactar
+
+## A pergunta operacional
+
+::: callout-note
+## O banco não pergunta "este cliente subscreve?"
+
+Pergunta: **"a quem telefono primeiro, com um orçamento de $m$ chamadas?"**
+
+Isto é um problema de **ordenação**, não de classificação. E tem uma resposta
+operacional simples: ordenar todos os clientes pela probabilidade prevista e
+descer a lista até esgotar o orçamento.
+:::
+
+. . .
+
+É por isso que a AUC --- que mede exactamente a qualidade da ordenação --- é a
+métrica relevante, e a acurácia não é.
+
+## Decis de probabilidade prevista
+
+```{r}
+#| label: tbl-decis-slide
+
+r$tab_decis |>
+    tab_slide() |>
+    fmt_percent(c(`Taxa no decil`, `Captura acumulada`), decimals = 1) |>
+    fmt_number(Lift, decimals = 2) |>
+    data_color(columns = Lift, palette = c("white", "darkorange"))
+```
+
+. . .
+
+O **primeiro decil** converte a mais de **50%** --- cerca de **4 vezes** a taxa
+média --- e sozinho capta **43%** de todos os subscritores.
+
+## Curva de ganhos
+
+```{r}
+#| label: fig-ganhos-slide
+#| fig-width: 8.5
+#| fig-height: 4.6
+
+r$dados_ganhos |>
+    ggplot(aes(contactados, captados, colour = modelo,
+               linetype = modelo == "Aleatório")) +
+    geom_line(linewidth = 1) +
+    scale_linetype_manual(values = c("solid", "dashed"), guide = "none") +
+    scale_x_continuous(labels = scales::percent) +
+    scale_y_continuous(labels = scales::percent) +
+    labs(
+        x = "Clientes contactados (por ordem de probabilidade prevista)",
+        y = "Subscritores captados", colour = NULL
+    )
+```
+
+## Quantas chamadas fazer?
+
+Com $c$ = custo por chamada e $r$ = margem por depósito subscrito:
+
+$$
+\Pi(m) = r \cdot S(m) - c \cdot m
+$$
+
+onde $S(m)$ é o número de subscritores entre os $m$ clientes melhor pontuados.
+
+. . .
+
+A condição de primeira ordem tem leitura económica imediata:
+
+$$
+\boxed{\;p^{*} = \frac{c}{r}\;}
+$$
+
+::: callout-tip
+**Contactar até que a probabilidade marginal de subscrição iguale a razão
+custo/margem.** O limiar ótimo não vem da estatística --- vem da **economia do
+problema**.
+:::
+
+## A curva de lucro
+
+```{r}
+#| label: fig-lucro-slide
+#| fig-width: 9
+#| fig-height: 4.6
+
+ggplot(r$lucros, aes(contactados, lucro, colour = modelo)) +
+    geom_line(linewidth = 1) +
+    geom_point(data = r$otimos, size = 3.5) +
+    geom_hline(yintercept = 0, colour = "grey40") +
+    scale_x_continuous(labels = scales::percent) +
+    labs(
+        x = "Clientes contactados", y = "Lucro esperado (€)", colour = NULL,
+        caption = sprintf(
+            "Custo por chamada: %d €; margem por subscrição: %d €. Pontos = ótimo de cada modelo.",
+            r$custo, r$margem
+        )
+    )
+```
+
+## O resultado da aula
+
+```{r}
+#| label: tbl-pol-slide
+
+r$tab_pol |>
+    tab_slide() |>
+    fmt_number(c(Chamadas, Subscritores), decimals = 0, use_seps = TRUE) |>
+    fmt_currency(c(Lucro, `Lucro por chamada`),
+                 currency = "EUR", decimals = 2) |>
+    fmt_percent(`Taxa de conversão`, decimals = 1) |>
+    data_color(columns = Lucro, palette = c("white", "seagreen"))
+```
+
+. . .
+
+-   **Contactar todos** gasta chamadas em massa com quem nunca iria subscrever.
+-   **Contactar ao acaso** poupa chamadas e perde subscritores na mesma
+    proporção: a conversão não muda.
+-   **Contactar por ordem de probabilidade** capta a maior parte dos subscritores
+    com uma fração das chamadas.
+
+. . .
+
+::: callout-tip
+O ganho **não** vem de prever melhor cada cliente --- as AUC não são
+espectaculares. Vem de **ordenar** a lista e **parar no ponto certo**. Com
+recursos escassos, uma boa ordenação vale mais do que uma boa classificação.
+:::
+
+# Duas lições metodológicas
+
+## Lição 1: o custo do *data leakage*
+
+```{r}
+#| label: fig-leakage-slide
+#| fig-width: 8
+#| fig-height: 3.4
+
+tibble(
+    especificacao = factor(
+        c("Sem duration\n(utilizável)", "Com duration\n(data leakage)"),
+        levels = c("Sem duration\n(utilizável)", "Com duration\n(data leakage)")
+    ),
+    auc = c(r$auc_sem, r$auc_com)
+) |>
+    ggplot(aes(auc, fct_rev(especificacao), fill = especificacao)) +
+    geom_col(width = 0.55) +
+    geom_text(aes(label = sprintf("%.3f", auc)), hjust = -0.15, size = 6) +
+    scale_x_continuous(limits = c(0, 1.05)) +
+    scale_fill_manual(values = c(
+        "Sem duration\n(utilizável)" = "steelblue",
+        "Com duration\n(data leakage)" = "firebrick"
+    )) +
+    labs(x = "AUC no conjunto de teste", y = NULL) +
+    theme(legend.position = "none")
+```
+
+A `duration` é o preditor mais forte da base --- e é **inutilizável**: só existe
+**depois** da chamada. Muita da literatura sobre estes dados reporta AUC acima de
+0,90 precisamente por aqui.
+
+> **A pergunta a fazer a qualquer preditor forte: esta informação está disponível
+> no momento da decisão?**
+
+## Lição 2: o clustering melhora a previsão?
+
+Teste direto --- acrescentar o `segmento` do k-means como preditor da logística:
+
+```{r}
+#| label: tbl-seg-slide
+
+tibble(
+    `Especificação` = c("Sem segmento", "Com segmento (k-means)"),
+    AUC = c(r$auc_sem, r$auc_seg)
+) |>
+    tab_slide() |>
+    fmt_number(AUC, decimals = 4)
+```
+
+```{r}
+#| label: lr-txt
+#| output: asis
+cat(sprintf(
+    "\nTeste de razão de verosimilhanças: $\\chi^2(%d) = %.2f$, valor-p = **%.3f**.\n",
+    r$lr_seg[["Df"]][2], r$lr_seg[["Deviance"]][2], r$lr_seg[["Pr(>Chi)"]][2]
+))
+```
+
+. . .
+
+Ganho nulo --- e a razão é instrutiva: o segmento é uma **função determinística**
+de variáveis que já estão no modelo. O k-means apenas **discretizou** informação
+já disponível.
+
+::: callout-note
+**O clustering não cria informação: reorganiza-a.** O seu valor está na
+interpretação, na comunicação e na definição de políticas comerciais
+diferenciadas --- não no acréscimo de poder preditivo.
+:::
+
+# Síntese
+
+## Parte I --- segmentação
+
+| Método | Quando usar |
+|-----------------------|-------------------------------------------------|
+| **k-means** | base de trabalho: rápido, escalável, grupos esféricos |
+| **Hierárquico (Ward)** | ver a estrutura a várias escalas, sem fixar $k$ |
+| **PAM (k-medoids)** | *outliers*, ou distâncias não euclidianas |
+| **Mistura de gaussianas** | grupos elípticos, pertença probabilística, escolha por BIC |
+| **DBSCAN** | grupos de forma arbitrária e bem separados |
+| **Gower + PAM** | variáveis categóricas e numéricas em conjunto |
+
+**Nestes dados:** k-means ≈ Ward; PAM e GMM afastam-se; DBSCAN não encontra
+estrutura de densidade; **a distância pesa mais do que o algoritmo**.
+
+## Partes II e III --- classificação e decisão
+
+-   A ordenação por AUC é liderada pelos métodos de **conjunto** (*boosting*,
+    *random forest*), mas a margem sobre a **logística** é modesta.
+-   A logística continua a ser referência obrigatória: rápida, interpretável, e
+    traz **inferência**.
+-   O valor do modelo não está em **classificar**, está em **ordenar**.
+-   Com orçamento limitado: contactar por probabilidade decrescente até
+    $p^{*} = c/r$ domina claramente contactar todos ou contactar ao acaso.
+
+## Três erros a não cometer
+
+::: incremental
+1.  **Avaliar classes desequilibradas pela acurácia.** 88,3% de acerto sem
+    detetar quase ninguém.
+
+2.  **Usar preditores que não existem no momento da decisão.** A `duration`
+    inflaciona a AUC de 0,76 para 0,91 e não serve para nada.
+
+3.  **Comparar métodos de clustering apenas com a métrica que um deles otimiza.**
+    A silhueta favorece o k-means por construção.
+:::
+
+## Para trabalhar
+
+1.  Alterar `k_opt` para 5 e 6 --- a fadiga de campanha continua a aparecer como
+    segmento próprio?
+2.  Repetir a segmentação **com** a `duration`. Como mudam os segmentos? Porque é
+    que essa segmentação não serve para decidir?
+3.  Afinar o `k` do k-NN por validação cruzada com `caret::train()`.
+4.  Reestimar a *random forest* com `classwt` ou `sampsize` para corrigir o
+    desequilíbrio.
+5.  Fazer variar `custo` e `margem`: para que razão $c/r$ deixa de valer a pena
+    fazer a campanha?
+6.  Estimar um modelo **só** no segmento sobre-contactado --- os preditores são
+    os mesmos?
+
+## Referências
+
+-   Moro, S., Laureano, R. e Cortez, P. (2011), *Using Data Mining for Bank
+    Direct Marketing: An Application of the CRISP-DM Methodology*, ESM'2011,
+    117--121.
+-   Moro, S., Cortez, P. e Rita, P. (2014), *A data-driven approach to predict
+    the success of bank telemarketing*, **Decision Support Systems**, 62,
+    22--31.
+-   James, Witten, Hastie e Tibshirani (2021), *An Introduction to Statistical
+    Learning*, 2ª ed. --- caps. 4, 8 e 12.
+-   Hastie, Tibshirani e Friedman (2009), *The Elements of Statistical
+    Learning*, 2ª ed. --- caps. 13 e 14.
+-   Kaufman e Rousseeuw (1990), *Finding Groups in Data*, Wiley.
+-   Tibshirani, Walther e Hastie (2001), *Estimating the number of clusters in a
+    data set via the gap statistic*, **JRSS-B**, 63(2), 411--423.
+
+## {.center}
+
+### Documento completo da aula
+
+`ML_clustering.qmd` --- todo o código, os resultados detalhados e os exercícios.
+
+<br>
+
+> *Os slides leem os resultados de `aula12_resultados.rds`, produzido por esse
+> documento. Renderizar primeiro o documento, depois os slides.*
