@@ -1,0 +1,33 @@
+---
+title: "Aula 1 - Introdução ao quarto (.qmd)"
+author: "Tiago Afonso"
+date: today
+format: html
+toc: true
+---
+
+# O que é o quarto?
+
+O quarto é uma linguagem de marcação que pode ser usada para criar documentos dinâmicos, como relatórios, apresentações e sites. É baseado em Markdown, mas inclui recursos adicionais para permitir a inclusão de código, gráficos e outros elementos interativos.
+
+## subsecção
+
+exemplo de subsecão..
+
+# Como usar o quarto?
+
+## Equações no quarto 
+
+
+Para inserir código no texto, basta usar a sintaxe de código do Markdown, que é colocar o código entre crases. Por exemplo, para inserir o conjunto de dados `hprice` ou `area`.
+
+Para escrevr um bloco de código não executável:
+
+```{r}
+#| eval: false
+# exemplo de bloco de código não executável
+library(tidyverse)
+```
+
+
+ljwebbrbw
