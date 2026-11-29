@@ -1,0 +1,306 @@
+---
+title: "Propensity Score Matching (PSM)" 
+subtitle: "Métodos Econométricos"
+date: today
+toc: true
+format:
+  html:
+    embed-resources: true
+toc: true
+theme: cerulean
+---
+
+# 1. Introdução ao Propensity Score Matching
+
+O **Propensity Score Matching (PSM)** é uma técnica estatística utilizada em estudos observacionais para estimar o efeito causal de um tratamento ou intervenção. O seu objetivo é equilibrar a distribuição de covariáveis observadas entre os grupos de tratamento e de controlo, de modo a torná-los comparáveis e a reduzir o viés introduzido por variáveis confundidoras.
+
+O PSM é amplamente utilizado em diversas áreas, como a Economia, as Ciências Sociais e a Investigação em Saúde.
+
+## 1.1 O problema do viés de seleção
+
+O PSM resolve o problema do **viés de seleção** (*selection bias*). Este viés ocorre quando a amostra utilizada na análise não é representativa da população de interesse, o que conduz a estimativas enviesadas da relação causal entre variáveis.
+
+Em termos práticos, o viés de seleção surge quando existem diferenças sistemáticas entre o grupo de tratamento e o grupo de controlo que não são consideradas na análise. Isto acontece quando os indivíduos não são atribuídos aleatoriamente aos grupos, mas sim por autosseleção ou por critérios específicos.
+
+## 1.2 Referências úteis
+
+-   [On the Go: How Mobile Shopping Affects Customer Purchase Behavior](https://www.sciencedirect.com/science/article/abs/pii/S0022435915000032)
+
+# 2. Formulação do problema
+
+Considere o seguinte cenário: enquanto Gestor(a) Estratégico(a) de RH/Pessoas, propõe um programa de formação focado em *analytics*.
+
+**Objetivos do programa:**
+
+-   Fornecer ferramentas para uma melhor tomada de decisão na empresa
+-   Aumentar a satisfação dos colaboradores
+-   Reduzir a rotatividade (*turnover*) dos colaboradores
+-   Promover o sucesso interno dos participantes
+
+O programa é **totalmente voluntário**.
+
+Três meses depois, é-lhe pedido que apresente uma avaliação dos resultados do programa. **Como proceder?**
+
+# 3. Enquadramento do Propensity Score Matching
+
+-   Os dois grupos (tratamento e controlo) podem ser inerentemente diferentes desde o início e, por isso, não ser comparáveis.
+-   É necessário ter atenção ao viés de autosseleção.
+-   Uma solução possível é o **Propensity Score Matching**.
+-   Em síntese: cria-se um grupo contrafactual com características semelhantes às do grupo de tratamento.
+
+**Lógica do processo:**
+
+| Conceito | Descrição |
+|---|---|
+| **Grupo de controlo** | Heterogéneo |
+| **Grupo de tratamento** | Homogéneo |
+| **Grupo de match** | Indivíduos do grupo de controlo com características semelhantes às do grupo de tratamento (controlo "real") |
+| **Grupo não emparelhado** | Elementos do grupo de controlo sem correspondência |
+
+## 3.1 Pressupostos
+
+### 3.1.1 Não-confundimento (*Unconfoundedness*)
+
+-   As variáveis de controlo selecionadas são suficientes para (quase) eliminar o viés de autosseleção.
+-   O objetivo é que não existam diferenças relevantes entre o grupo de controlo e o grupo de tratamento.
+-   Dito de outra forma: o grupo de controlo deve ser tão bom como se tivesse sido aleatorizado.
+
+> O *propensity score* é a **probabilidade estimada** de um indivíduo pertencer ao grupo de tratamento, dadas as suas características observáveis.
+
+### 3.1.2 Região de suporte comum (*Common Support Region*)
+
+-   Só é possível emparelhar indivíduos comparáveis.
+-   Para maximizar a sobreposição entre participantes e não participantes, o grupo de controlo deve ser suficientemente grande.
+
+![Região de suporte comum](images/paste-2.png)
+
+**Ideias-chave:**
+
+1.  Determinar a capacidade de prever se alguém faz parte do grupo de tratamento.
+2.  Indivíduos com probabilidade muito elevada de participar dificilmente terão correspondência no grupo de controlo.
+
+![Distribuição dos propensity scores](images/Imagem%20sem%20título-3.png)
+
+> O que se compara são indivíduos com probabilidades semelhantes de pertencer ao grupo de tratamento.
+
+## 3.2 Aplicação passo a passo
+
+1.  Seleção de variáveis
+2.  Estatísticas descritivas das covariáveis
+3.  Regressão logística para avaliar a Região de Suporte Comum
+4.  Emparelhamento (*Matching*)
+5.  Teste t para avaliar a comparabilidade dos grupos
+6.  Avaliação do impacto
+
+## 3.3 O teste t
+
+O **teste t** é um teste de hipóteses cuja estatística segue uma distribuição t de Student sob a hipótese nula.
+
+Em termos práticos, permite perceber se um grupo é **estatisticamente diferente** do outro.
+
+-   **p-value elevado** → os grupos **não** são estatisticamente diferentes
+-   **p-value baixo** → os grupos **são** estatisticamente diferentes
+
+# 4. Caso de estudo
+
+## 4.1 Contexto
+
+-   Na década de 1970, o *National Supported Work Demonstration* promoveu programas de formação para trabalhadores desfavorecidos.
+-   Foram selecionados indivíduos com elevadas competências para a formação (tratamento).
+-   **Problema:** como medir o impacto? Estamos perante um problema de viés de seleção.
+
+## 4.2 Carregamento dos dados
+
+A variável `treat` indica se o indivíduo foi sujeito ao tratamento (1) ou não (0).
+
+```{r}
+# Limpar o ambiente e carregar os dados
+rm(list = ls())
+library(MatchIt)
+dataset <- read.csv("lalonde.csv")
+head(dataset)
+```
+
+## 4.3 Análise exploratória: rendimento médio em 1978
+
+Pretende-se comparar a variável `re78` (rendimento em 1978) entre o grupo de tratamento e o grupo de controlo.
+
+```{r}
+# Rendimento médio em 1978, por grupo
+library(dplyr)
+dataset %>%
+  group_by(treat) %>%
+  summarise(rendimento_medio_78 = mean(re78))
+```
+
+**Resultado:**
+
+-   Rendimento médio do grupo de tratamento: **6 349**
+-   Rendimento médio do grupo de controlo: **6 984**
+
+> A simples comparação de médias sugere que os grupos não são diretamente comparáveis, uma vez que as suas características de base são distintas.
+
+## 4.4 Estatísticas descritivas das covariáveis
+
+Analisam-se as médias dos potenciais confundidores para perceber se os grupos são, de facto, diferentes.
+
+```{r}
+# Médias das covariáveis (confundidores), por grupo
+confounders <- c("re74", "re75", "age", "educ", "black", "hispan", "married",
+                 "nodegree")
+dataset %>%
+  group_by(treat) %>%
+  select(one_of(confounders)) %>%
+  summarise_all(list(~ mean(., na.rm = TRUE)))
+```
+
+## 4.5 Teste t às covariáveis contínuas
+
+Para verificar se existem diferenças estatisticamente significativas entre os grupos, aplica-se o teste t **apenas às variáveis contínuas**.
+
+```{r}
+# Teste t para cada confundidor contínuo
+continuous_confounders <- c("re74", "re75", "age", "educ")
+
+# Exemplo individual
+t.test(dataset$re74 ~ dataset$treat)
+
+# Forma alternativa
+t.test(dataset[, 're74'] ~ dataset[, 'treat'])
+
+# Aplicação a todas as variáveis contínuas
+lapply(continuous_confounders, function(variable) {
+  t.test(dataset[, variable] ~ dataset[, 'treat'])
+})
+```
+
+> Um p-value baixo indica que os grupos são significativamente diferentes nessa variável.
+
+## 4.6 Estimação do Propensity Score
+
+Calcula-se a propensão de cada indivíduo pertencer ao grupo de tratamento através de uma **regressão logística**.
+
+```{r}
+# Modelo logístico para calcular os propensity scores
+model_propensity <- glm(treat ~ re74 + re75 + age + educ +
+                          black + hispan + married + nodegree,
+                        family = "binomial",
+                        data = dataset)
+summary(model_propensity)
+```
+
+> Deve-se analisar a significância dos coeficientes para avaliar quais as variáveis com maior poder explicativo. Neste caso, a variável `age` não se revela um bom preditor.
+
+## 4.7 Análise de correlações
+
+```{r}
+# Matriz de correlações entre os confundidores
+library(GGally)
+library(ggplot2)
+cor_matrix <- cor(dataset[, confounders])
+gally_table <- ggpairs(cor_matrix)
+print(gally_table)
+```
+
+## 4.8 Região de Suporte Comum
+
+Cria-se um *dataframe* com as probabilidades estimadas de pertencer ao grupo de tratamento e visualiza-se a distribuição.
+
+```{r}
+# Dataframe com os propensity scores
+propensity_scores <- predict(model_propensity, type = "response")
+
+# Coluna com as probabilidades e os valores reais (0 e 1)
+propensity_dataframe <- data.frame(propensity_score = propensity_scores,
+                                   treat = model_propensity$model$treat)
+```
+
+```{r}
+# Visualização da Região de Suporte Comum
+library(ggplot2)
+propensity_dataframe %>%
+  ggplot(aes(x = propensity_score)) +
+  facet_wrap(~ treat) +
+  geom_histogram(binwidth = 0.01) +
+  xlab("Propensity Score")
+```
+
+> O propensity score tende a ser mais elevado no grupo de tratamento, o que é expectável.
+
+## 4.9 Emparelhamento (*Matching*)
+
+Procede-se ao emparelhamento entre os indivíduos do grupo de tratamento e os indivíduos do grupo de controlo com características semelhantes.
+
+```{r}
+# Emparelhamento com o método do vizinho mais próximo
+library(MatchIt)
+matching <- matchit(treat ~ re74 + re75 + age + educ +
+                      black + hispan + married + nodegree,
+                    data = dataset,
+                    method = "nearest",   # método mais utilizado e rápido
+                    replace = TRUE,
+                    discard = "both")     # descarta indivíduos sem sobreposição
+summary(matching)
+```
+
+**Leitura dos resultados:**
+
+-   Dos 185 indivíduos do grupo de tratamento, apenas 177 obtiveram correspondência.
+-   Deve-se analisar a *Mean Diff* para verificar se as diferenças entre os grupos se reduziram após o emparelhamento.
+-   Os indivíduos sem correspondência são descartados.
+
+```{r}
+# Criar dataframe apenas com os dados emparelhados
+matched_data <- match.data(matching)
+```
+
+## 4.10 Validação: médias após emparelhamento
+
+Verifica-se se, após o emparelhamento, as médias das covariáveis são semelhantes entre os dois grupos.
+
+```{r}
+# Médias das covariáveis nos dados emparelhados
+matched_data %>%
+  group_by(treat) %>%
+  select(one_of(confounders)) %>%
+  summarise_all(list(~ mean(., na.rm = TRUE)))
+```
+
+## 4.11 Teste t após emparelhamento
+
+```{r}
+# Teste t nos dados emparelhados
+lapply(continuous_confounders, function(variable) {
+  t.test(matched_data[, variable] ~ matched_data[, 'treat'])
+})
+```
+
+> Um p-value elevado indica que a característica é comparável entre os grupos — ou seja, não existe diferença estatisticamente significativa.
+
+## 4.12 Avaliação do impacto
+
+Por fim, avalia-se o impacto do programa de formação no rendimento de 1978, com base na amostra emparelhada (`matched_data`).
+
+```{r}
+# Modelo de regressão linear para medir o impacto
+impact_training <- lm(re78 ~ treat + re74 + re75 + age + educ +
+                        black + hispan + married + nodegree, 
+                      data = matched_data)
+summary(impact_training)
+```
+
+**Interpretação dos resultados:**
+
+-   Os resultados podem revelar-se fracos, o que pode indicar que:
+    -   Os dados disponíveis não são suficientes.
+    -   A lista de variáveis independentes pode não ser adequada ou completa.
+
+## 4.13 Verificação de robustez (*Robustness check*)
+
+Para avaliar a robustez do modelo, deve-se:
+
+1.  Remover uma variável (por exemplo, `re74`)
+2.  Repetir o processo de emparelhamento
+3.  Verificar se os resultados se alteram significativamente
+
+Se os resultados mudarem muito, isso sugere que o emparelhamento é sensível à especificação do modelo — um sinal de fragilidade.

@@ -1,0 +1,60 @@
+---
+title: "Project III"
+author: "Tiago Afonso"
+format:
+  html:
+    embed-resources: true
+toc: true
+---
+
+# Resumo do Script `Proj III.r`
+
+## 1. Preparação e Recolha de Dados
+- **Limpeza**: O script começa por apagar a memória do R para garantir que não há dados de trabalhos anteriores a interferir.
+
+- **Ferramentas**: Carrega três pacotes com ferramentas essenciais:
+
+  - `tidyverse`: para trabalhar com tabelas de dados.
+
+  - `fpp2`: para fazer as contas de previsão.
+
+  - `quantmod`: para obter os dados financeiros da bolsa diretamente da internet.
+
+- **Obter dos Dados**: Puxa o histórico dos preços das ações da **Novartis** desde 1 de janeiro de 2015 até 1 de janeiro de 2016.
+
+## 2. Exploração e Gráficos
+
+- Cria gráficos básicos para visualizar como se comportou o preço de abertura da ação ao longo do tempo.
+
+- Usa ferramentas específicas do pacote `quantmod` (`chartSeries`) para gerar vários tipos de gráficos típicos da bolsa (como linhas, barras ou "velas").
+
+- Desenha um gráfico estatístico (chamado PACF) para perceber de que forma é que os preços dos dias passados influenciam os preços do dia de hoje.
+
+## 3. Criação de Previsões
+Nesta fase, o script procura adivinhar as projeções e estimativas do preço para os próximos 30 dias:
+
+- **Modelos ARIMA**:
+
+  - Pede ao programa para procurar sozinho a melhor fórmula para fazer essa previsão (com a função `auto.arima`).
+
+  - Para servir de teste comparativo, obriga também o programa a calcular manualmente um modelo específico (conhecido como ARIMA 1,1,1).
+
+  - O código tenta comparar diferenças de precisão através do cálculo de uma raiz quadrada aos números obtidos (`sqrt`).
+
+- Ao final, constrói gráficos visuais das **previsões para o mês seguinte** (30 dias diretos) de ambos os cálculos de forma a conseguirmos perceber visualmente a tendência estimada.
+
+- **Sistema ETS**:
+  - Aplica um terceiro formato de resolução (através da Suavização Exponencial ou modelo `ets`) e volta a repetir o processo de grafismo para os próximos 30 dias.
+
+## 4. Manipulação de Datas (Organizar Fins de Semana)
+No fim do script, o foco muda. O objetivo passa agora a ser tentar perceber se certos dias da semana dão mais ou menos lucro:
+
+- Transforma a informação original num formato de tabela normal para ser fácil de usar, marcando bem onde está a data de cada observação.
+
+- Cria de raiz um calendário paralelo, que regista um ano inteiro com todos os dias seguidos (sem estar condicionado pelas férias da bolsa de valores).
+
+- Cruza esse novo calendário com a tabela das ações. Ou seja, ao juntar as informações, os sábados e domingos ficam com o preço "em branco", visto a bolsa não abrir ao fim de semana.
+
+- Remove da tabela os primeiros 4 dias do início do ano, só para forçar que a tabela comece de imediato com um dia a coincidir à segunda-feira.
+
+- **Trabalho por concluir**: O último pedaço do script termina com frases de notas não codificadas. A ideia para que o script estava projetado era acabar por apagar as linhas referentes a sábados (dia 6) e domingos (dia 7) e ter assim um roteiro sequencial pronto para estudar apenas os dias da semana.

@@ -1,0 +1,223 @@
+---
+title: "Projeto V"
+subtitle: "Previão de múltiplas séries"
+author: "Tiago Afonso"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+---
+
+# Previsão de Várias Séries Temporais
+
+## Prepaar ambinete
+
+Para este exemplo vamos utilizar a biblioteca `tsibble`, `tidyverse` `fppp3`
+
+```{r}
+#| label: setup
+#| include: false
+library(tsibble)
+library(tidyverse)
+library(fpp3)
+library(readxl)
+```
+
+
+Caregar os dados
+
+```{r}
+#| label: load_data
+#| message: false
+#| warning: false
+dados <- read_xlsx("mk_s_reg.xlsx", sheet = "PT-quarterly")
+```
+
+O ficheiro `mk_s_reg.xlsx` contém os dados do `unemp` (taxa de desemprego) e a variável `gdp` (produto interno bruto) para Portugal entre 2009-Q1 e 2025-Q4.
+
+# Previsão de séries temporais com `auto_arima` e `ets`
+
+Para prever a evolução das séries temporais `unemp` (Taxa de Desemprego) e `gdp` (Produto Interno Bruto), começamos por converter os dados num formato adequado (objeto `ts`). Uma vez que a amostra tem início no primeiro trimestre de 2009, indicamos o ano e o trimestre inicial, definindo uma frequência de 4 períodos por ano (trimestral).
+
+```{r}
+#| label: preparacao-ts
+#| warning: false
+#| message: false
+# Carregar o pacote forecast (necessário para auto.arima e ets tradicionais)
+library(forecast)
+
+# Converter variáveis para séries temporais trimestrais
+ts_unemp <- ts(dados$unemp, start = c(2009, 1), frequency = 4)
+ts_gdp <- ts(dados$gdp, start = c(2009, 1), frequency = 4)
+
+# Definir o horizonte de previsão: 8 trimestres (2 anos)
+h_prev <- 8
+```
+
+De seguida, recorremos à função `auto.arima()` para testar iterativamente várias combinações de parâmetros (autorregressivos, integração e médias móveis). O algoritmo seleciona de forma automática o modelo ótimo, minimizando o erro de previsão. Para a abordagem de alisamento exponencial, aplicamos o modelo `ets()`, que estima o erro, a tendência e a sazonalidade apropriados para cada série de forma automática.
+
+```{r}
+#| label: modelacao-arima-ets
+# --- Modelos para a Taxa de Desemprego (unemp) ---
+modelo_arima_unemp <- auto.arima(ts_unemp)
+prev_arima_unemp <- forecast::forecast(modelo_arima_unemp, h = h_prev)
+
+modelo_ets_unemp <- ets(ts_unemp)
+prev_ets_unemp <- forecast::forecast(modelo_ets_unemp, h = h_prev)
+
+# --- Modelos para o PIB (gdp) ---
+modelo_arima_gdp <- auto.arima(ts_gdp)
+prev_arima_gdp <- forecast::forecast(modelo_arima_gdp, h = h_prev)
+
+modelo_ets_gdp <- ets(ts_gdp)
+prev_ets_gdp <- forecast::forecast(modelo_ets_gdp, h = h_prev)
+```
+
+Por fim, os gráficos das previsões representam não só a estimativa média (linha azul), mas também os respetivos intervalos de confiança a 80% e 95% (as áreas sombreadas), permitindo avaliar de forma visual a incerteza da previsão para o horizonte de 2 anos.
+
+```{r}
+#| label: graficos-previsao
+#| fig-width: 10
+#| fig-height: 8
+# Configurar layout para 4 gráficos (2 colunas x 2 linhas)
+par(mfrow = c(2, 2), mar = c(4, 4, 3, 1))
+
+# Gráficos
+plot(prev_arima_unemp, main = "ARIMA: Taxa de Desemprego", ylab = "unemp", xlab = "Ano")
+plot(prev_ets_unemp, main = "ETS: Taxa de Desemprego", ylab = "unemp", xlab = "Ano")
+
+plot(prev_arima_gdp, main = "ARIMA: PIB", ylab = "gdp", xlab = "Ano")
+plot(prev_ets_gdp, main = "ETS: PIB", ylab = "gdp", xlab = "Ano")
+
+# Repor definições gráficas
+par(mfrow = c(1, 1))
+```
+
+## Previsão com Redes Neurais AR
+
+Para complementar as abordagens anteriores, podemos utilizar Redes Neurais Autorregressivas (NNAR) através da função `nnetar()`. Este modelo consiste numa rede neuronal (com uma camada oculta) que utiliza valores passados da série temporal como *inputs* (entradas). Sendo um modelo não-linear, o `nnetar` pode captar padrões complexos que o ARIMA ou o ETS poderão não conseguir identificar.
+
+```{r}
+#| label: modelacao-nnar
+# --- Modelos NNAR para a Taxa de Desemprego (unemp) ---
+modelo_nnar_unemp <- nnetar(ts_unemp)
+
+# É necessário definir PI = TRUE (Prediction Intervals) para desenhar os limites de confiança
+prev_nnar_unemp <- forecast::forecast(modelo_nnar_unemp, h = h_prev, PI = TRUE)
+
+
+# --- Modelos NNAR para o PIB (gdp) ---
+modelo_nnar_gdp <- nnetar(ts_gdp)
+prev_nnar_gdp <- forecast::forecast(modelo_nnar_gdp, h = h_prev, PI = TRUE)
+```
+
+Tal como fizemos para os modelos ARIMA e ETS, as previsões da rede neural podem ser facilmente representadas num gráfico. Como ativámos o argumento `PI = TRUE` no passo anterior, a função efetuou várias simulações (1000 por defeito) para conseguir estimar as margens de incerteza da previsão, representadas nas áreas sombreadas.
+
+```{r}
+#| label: graficos-previsao-nnar
+#| fig-width: 10
+#| fig-height: 4
+# Configurar layout para 2 gráficos (1 linha x 2 colunas)
+par(mfrow = c(1, 2), mar = c(4, 4, 3, 1))
+
+# Gráficos NNAR
+plot(prev_nnar_unemp, main = "NNAR: Taxa de Desemprego", ylab = "unemp", xlab = "Ano")
+plot(prev_nnar_gdp, main = "NNAR: PIB", ylab = "gdp", xlab = "Ano")
+
+# Repor definições gráficas
+par(mfrow = c(1, 1))
+```
+
+## Previsão com Prophet
+
+O algoritmo Prophet, desenvolvido pelo Facebook, é especialmente desenhado para modelar séries temporais que apresentam fortes efeitos de sazonalidade (anual, semanal ou diária) e feriados. O modelo decompõe a série em tendência (linear ou logística), sazonalidade e termos de feriados, permitindo ajustar automaticamente múltiplas sazonalidades de forma flexível.
+
+Diferente das abordagens clássicas focadas em objetos `ts`, o pacote `prophet` exige que os dados sejam fornecidos num formato muito rigoroso: um *data frame* contendo obrigatoriamente uma coluna `ds` com as datas (no formato *Date*) e uma coluna `y` com a variável a prever.
+
+```{r}
+#| label: modelacao-prophet
+#| message: false
+#| warning: false
+# Carregar o pacote Prophet
+library(prophet)
+
+# 1. Criar uma sequência de datas trimestrais para toda a amostra
+# Inicia em 1 de Janeiro de 2009 e avança trimestre a trimestre
+datas_trimestrais <- seq(as.Date("2009-01-01"), by = "quarter", length.out = nrow(dados))
+
+# 2. Preparar os data frames específicos para o Prophet
+df_prophet_unemp <- data.frame(ds = datas_trimestrais, y = dados$unemp)
+df_prophet_gdp <- data.frame(ds = datas_trimestrais, y = dados$gdp)
+
+# 3. Ajustar os modelos
+modelo_prophet_unemp <- prophet(df_prophet_unemp)
+modelo_prophet_gdp <- prophet(df_prophet_gdp)
+
+# 4. Criar estrutura de datas futuras para a previsão (h_prev = 8 trimestres)
+futuro_unemp <- make_future_dataframe(modelo_prophet_unemp, periods = h_prev, freq = "quarter")
+futuro_gdp <- make_future_dataframe(modelo_prophet_gdp, periods = h_prev, freq = "quarter")
+
+# 5. Calcular as previsões
+prev_prophet_unemp <- predict(modelo_prophet_unemp, futuro_unemp)
+prev_prophet_gdp <- predict(modelo_prophet_gdp, futuro_gdp)
+```
+
+Para a visualização, o pacote Prophet gera automaticamente os seus próprios gráficos recorrendo à biblioteca `ggplot2`. A linha azul sinaliza o ajustamento do modelo e a previsão gerada, ao passo que a zona sombreada ilustra as bandas de incerteza da previsão. Os pontos pretos correspondem às observações reais da amostra histórica.
+
+```{r}
+#| label: graficos-previsao-prophet
+#| fig-width: 10
+#| fig-height: 5
+# Como os gráficos são do tipo ggplot, geramos cada um sequencialmente.
+plot(modelo_prophet_unemp, prev_prophet_unemp) +
+    ggplot2::ggtitle("Prophet: Taxa de Desemprego") +
+    ggplot2::ylab("unemp") + ggplot2::xlab("Ano")
+
+plot(modelo_prophet_gdp, prev_prophet_gdp) +
+    ggplot2::ggtitle("Prophet: PIB") +
+    ggplot2::ylab("gdp") + ggplot2::xlab("Ano")
+
+# (Opcional) Podemos também extrair as componentes estimadas (Tendência, Sazonalidade)
+# prophet_plot_components(modelo_prophet_unemp, prev_prophet_unemp)
+```
+
+## Previsão com VAR
+
+A modelação VAR permite estimar um sistema de equações onde cada variável é explicada pelos seus próprios valores passados e pelos valores passados de todas as outras variáveis do sistema. É ideal para captar interdependências dinâmicas entre séries temporais.
+
+Para aplicar o modelo VAR, o primeiro passo é unir as nossas séries temporais num único objeto multivariado. Posteriormente, utilizamos o pacote `vars` para determinar automaticamente o número ideal de desfasamentos (*lags*) através de critérios de informação (neste caso usaremos o AIC), estimar o sistema de equações e prever o futuro em conjunto.
+
+```{r}
+#| label: modelacao-var
+#| message: false
+#| warning: false
+# Carregar o pacote para Vector Autoregression
+library(vars)
+
+# 1. Juntar as variáveis num objeto de série temporal multivariada
+ts_conjunta <- cbind(ts_unemp, ts_gdp)
+
+# 2. Selecionar o número ótimo de desfasamentos (lags - p)
+# O VARselect sugere o melhor 'p' segundo diferentes critérios de informação (máximo de 8 trimestres)
+selecao_lags <- VARselect(ts_conjunta, lag.max = 8, type = "const")
+p_otimo <- selecao_lags$selection["AIC(n)"]
+
+# 3. Estimar o modelo VAR com o 'p' otimizado pelo AIC
+modelo_var <- VAR(ts_conjunta, p = p_otimo, type = "const")
+
+# 4. Efetuar a previsão conjunta para os próximos 8 trimestres (com 95% de confiança)
+prev_var <- predict(modelo_var, n.ahead = h_prev, ci = 0.95)
+```
+
+Como a previsão é gerada de forma simultânea e sistémica, a visualização permite-nos observar o comportamento projetado de ambas as variáveis considerando não só o seu próprio historial, mas também o efeito (choques) que têm uma sobre a outra.
+
+```{r}
+#| label: graficos-previsao-var
+#| fig-width: 10
+#| fig-height: 5
+# Podemos usar a função plot() padrão do pacote vars, chamando cada variável pelo seu nome
+plot(prev_var, names = "ts_unemp", main = "Previsão VAR: Taxa de Desemprego", xlab = "Tempo")
+plot(prev_var, names = "ts_gdp", main = "Previsão VAR: PIB", xlab = "Tempo")
+```
+

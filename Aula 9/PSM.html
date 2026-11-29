@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.4.554">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2024-06-06">
+
+<title>Propensity Score MAtching</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="PSM_files/libs/clipboard/clipboard.min.js"></script>
+<script src="PSM_files/libs/quarto-html/quarto.js"></script>
+<script src="PSM_files/libs/quarto-html/popper.min.js"></script>
+<script src="PSM_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="PSM_files/libs/quarto-html/anchor.min.js"></script>
+<link href="PSM_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="PSM_files/libs/quarto-html/quarto-syntax-highlighting.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="PSM_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="PSM_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="PSM_files/libs/bootstrap/bootstrap.min.css" rel="stylesheet" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body>
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#introduction---psm" id="toc-introduction---psm" class="nav-link active" data-scroll-target="#introduction---psm">Introduction - PSM</a>
+  <ul class="collapse">
+  <li><a href="#some-papers" id="toc-some-papers" class="nav-link" data-scroll-target="#some-papers">Some Papers</a></li>
+  </ul></li>
+  <li><a href="#problem-statement" id="toc-problem-statement" class="nav-link" data-scroll-target="#problem-statement">Problem Statement</a></li>
+  <li><a href="#propensity-score-matching-framework" id="toc-propensity-score-matching-framework" class="nav-link" data-scroll-target="#propensity-score-matching-framework">Propensity Score Matching framework</a>
+  <ul class="collapse">
+  <li><a href="#assumptions" id="toc-assumptions" class="nav-link" data-scroll-target="#assumptions">Assumptions</a>
+  <ul class="collapse">
+  <li><a href="#unconfoundness" id="toc-unconfoundness" class="nav-link" data-scroll-target="#unconfoundness">Unconfoundness</a></li>
+  <li><a href="#common-support-region" id="toc-common-support-region" class="nav-link" data-scroll-target="#common-support-region">Common support region</a></li>
+  </ul></li>
+  <li><a href="#step-by-step-application" id="toc-step-by-step-application" class="nav-link" data-scroll-target="#step-by-step-application">Step by step application</a></li>
+  <li><a href="#t-test" id="toc-t-test" class="nav-link" data-scroll-target="#t-test">T test</a></li>
+  </ul></li>
+  <li><a href="#case-study" id="toc-case-study" class="nav-link" data-scroll-target="#case-study">Case study</a>
+  <ul class="collapse">
+  <li><a href="#intro" id="toc-intro" class="nav-link" data-scroll-target="#intro">Intro</a></li>
+  <li><a href="#loading-data" id="toc-loading-data" class="nav-link" data-scroll-target="#loading-data">Loading data</a></li>
+  </ul></li>
+  </ul>
+</nav>
+</div>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Propensity Score MAtching</h1>
+<p class="subtitle lead">Econometric Methods</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">June 6, 2024</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="introduction---psm" class="level1">
+<h1>Introduction - PSM</h1>
+<p>Propensity Score Matching (PSM) is a statistical technique used in observational studies to estimate the causal effect of a treatment or intervention. It aims to balance the distribution of observed covariates between treated and control groups, making them comparable and reducing the potential bias introduced by confounding variables. PSM is widely used in various fields, including economics, social sciences, and healthcare research. In this document, we will explore the concept of PSM and its application in econometric methods.</p>
+<p>PSM technique solve the problem of selection bias. Selection bias refers to a situation where the sample used for analysis is not representative of the population of interest, leading to biased estimates of the causal relationship between variables. It occurs when the selection process for including individuals or units in the sample is influenced by factors that are related to the outcome being studied.</p>
+<p>In other words, selection bias arises when there are systematic differences between the treatment group and the control group that are not accounted for in the analysis. This can occur when individuals or units are not randomly assigned to treatment or control groups, but rather self-select or are selected based on certain characteristics or criteria.</p>
+<section id="some-papers" class="level2">
+<h2 class="anchored" data-anchor-id="some-papers">Some Papers</h2>
+<p><a href="https://www.sciencedirect.com/science/article/abs/pii/S0022435915000032">On the Go: How Mobile Shopping Affects Customer Purchase Behavior</a></p>
+</section>
+</section>
+<section id="problem-statement" class="level1">
+<h1>Problem Statement</h1>
+<p>As a Strategic HR/People manager, you propose a training program</p>
+<p>The focus of the training is on alaytics.</p>
+<p>Goals</p>
+<ul>
+<li><p>Give tools for better decision making in the company</p></li>
+<li><p>Increase Employee Satisfaction</p></li>
+<li><p>Decrease Employee turnover</p></li>
+<li><p>Internal success of the candidates</p></li>
+</ul>
+<p>The program is completly voluntary</p>
+<p>3 months after, you are asked to provide an oveview of the program results. <strong>How do you do it?</strong></p>
+</section>
+<section id="propensity-score-matching-framework" class="level1">
+<h1>Propensity Score Matching framework</h1>
+<ul>
+<li><p>Both groups may be inerently different from the start. Hence, they are not comparable.</p></li>
+<li><p>Beware of self-selection bias</p></li>
+<li><p>A possible solution is Propensity Score Matching.</p></li>
+<li><p>In a nutshell, you create a counterfactual group with similar characteristics to your treatment group</p></li>
+</ul>
+<p>Control group - heteregeneous</p>
+<p>treatment group - homogeneious</p>
+<p>Encontrar as características do treatment group e encontrar indivíduos semelhantes no control group - match group - real control group</p>
+<p>Remaining elements - unmatched group</p>
+<section id="assumptions" class="level2">
+<h2 class="anchored" data-anchor-id="assumptions">Assumptions</h2>
+<section id="unconfoundness" class="level3">
+<h3 class="anchored" data-anchor-id="unconfoundness">Unconfoundness</h3>
+<ul>
+<li><p>The control variables chosen and identified are enough to (almost) eliminate self selection-bias</p></li>
+<li><p>Basically we aim at there being no difference between control and treatment group</p></li>
+<li><p>In other words, it is like the control group is as good as if it was randomized</p></li>
+</ul>
+<p>Baiscamente, o propensity score é a probabilidade de alguém estar no treatmente group</p>
+</section>
+<section id="common-support-region" class="level3">
+<h3 class="anchored" data-anchor-id="common-support-region">Common support region</h3>
+<ul>
+<li><p>You can only match comparable individuals</p></li>
+<li><p>To maximize this overlap (between non-participants and participants group), we should have a big enough control group</p>
+<p><img src="images/paste-2.png" class="img-fluid"></p></li>
+</ul>
+<p>Key ideas:</p>
+<ol type="1">
+<li><p>Finding how good you are at predicting whether someone is part of the treatment group</p></li>
+<li><p>There will be people with super high likelihood of participating. You are not likely to find a control group for them.<img src="images/Imagem%20sem%20título-3.png" class="img-fluid"></p></li>
+</ol>
+<p>Vamos comparar indivíduos com probabilidades similares de pertencer ao treatment group</p>
+</section>
+</section>
+<section id="step-by-step-application" class="level2">
+<h2 class="anchored" data-anchor-id="step-by-step-application">Step by step application</h2>
+<ol type="1">
+<li><p>Variable selecttion</p></li>
+<li><p>Summary statistics of the covariates</p></li>
+<li><p>Logistic regression to assess Common Suppor Region</p></li>
+<li><p>Matching</p></li>
+<li><p>T test to assess groups’ comparability</p></li>
+<li><p>Impact assessment</p></li>
+</ol>
+</section>
+<section id="t-test" class="level2">
+<h2 class="anchored" data-anchor-id="t-test">T test</h2>
+<p>Test any statistical hypothesis in which the test statistic follows a Student’s t-distribution under the null hypothesis.</p>
+<p>Inpractical terms: Helps us understand whether one group is different than the other.</p>
+<p>How do we know: By looking at the p value of the test results.</p>
+<p>Test T comparar grupos para perceber se são diferentes ou não.</p>
+<p>P-value elevado - os grupos não são diferentes</p>
+<p>P-value baixo - os grupos são diferentes</p>
+</section>
+</section>
+<section id="case-study" class="level1">
+<h1>Case study</h1>
+<section id="intro" class="level2">
+<h2 class="anchored" data-anchor-id="intro">Intro</h2>
+<ul>
+<li><p>In the 1970s, the National Support Work Demonstration held training programs for disadvanged workers</p></li>
+<li><p>Highly competent individuals were selected for the training (treatment)</p></li>
+<li><p>How do we measure the impact? We are in front of a selection bias problem</p></li>
+</ul>
+</section>
+<section id="loading-data" class="level2">
+<h2 class="anchored" data-anchor-id="loading-data">Loading data</h2>
+<p><code>treat</code> variable determines if the individual is treated or not.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">#loading dataset</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span>(<span class="at">list=</span><span class="fu">ls</span>())</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(MatchIt)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>dataset <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(<span class="st">"lalonde.csv"</span>)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">head</span>(dataset)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  treat age educ black hispan married nodegree re74 re75       re78
+1     1  37   11     1      0       1        1    0    0  9930.0460
+2     1  22    9     0      1       0        1    0    0  3595.8940
+3     1  30   12     1      0       0        0    0    0 24909.4500
+4     1  27   11     1      0       0        1    0    0  7506.1460
+5     1  33    8     1      0       0        1    0    0   289.7899
+6     1  22    9     1      0       0        1    0    0  4056.4940</code></pre>
+</div>
+</div>
+<p>Ver a performance de re78 no treatment groups vs non-treatment group</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">#looking at the income average in 78</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dplyr)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>
+Attaching package: 'dplyr'</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>The following objects are masked from 'package:stats':
+
+    filter, lag</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>The following objects are masked from 'package:base':
+
+    intersect, setdiff, setequal, union</code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>dataset <span class="sc">%&gt;%</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(treat) <span class="sc">%&gt;%</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">mean_income_78 =</span> <span class="fu">mean</span>(re78))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 2
+  treat mean_income_78
+  &lt;int&gt;          &lt;dbl&gt;
+1     0          6984.
+2     1          6349.</code></pre>
+</div>
+</div>
+<p>income mean for treatment group is: 6349</p>
+<p>income mean for non-treatment group is: 6984</p>
+<p>/ Analisar as caratcteisticas dos determinates</p>
+<p>Aqui concluímos que não temos grupos comparáveis (médias diferentes)</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co">#looking at averages of the confounders</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>confounders <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"re74"</span>, <span class="st">"re75"</span>, <span class="st">"age"</span>, <span class="st">"educ"</span>, <span class="st">"black"</span>, <span class="st">"hispan"</span>, <span class="st">"married"</span>,</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>                 <span class="st">"nodegree"</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>dataset <span class="sc">%&gt;%</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(treat) <span class="sc">%&gt;%</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="fu">one_of</span>(confounders)) <span class="sc">%&gt;%</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise_all</span>(<span class="fu">list</span>(<span class="sc">~</span> <span class="fu">mean</span>(., <span class="at">na.rm =</span> <span class="cn">TRUE</span>)))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Adding missing grouping variables: `treat`</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 9
+  treat  re74  re75   age  educ black hispan married nodegree
+  &lt;int&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt;  &lt;dbl&gt;   &lt;dbl&gt;    &lt;dbl&gt;
+1     0 5619. 2466.  28.0  10.2 0.203 0.142    0.513    0.597
+2     1 2096. 1532.  25.8  10.3 0.843 0.0595   0.189    0.708</code></pre>
+</div>
+</div>
+<p>Verificar se há diferenças estatísticas entre os grupos (apenas par<strong>a variáveis contínuas</strong>)</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co">#t test the continuous confounders</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>continuous_confounders <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"re74"</span>, <span class="st">"re75"</span>, <span class="st">"age"</span>, <span class="st">"educ"</span>)</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="fu">t.test</span>(dataset<span class="sc">$</span>re74 <span class="sc">~</span> dataset<span class="sc">$</span>treat) <span class="co">#low p-value -&gt; groups are very different</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+    Welch Two Sample t-test
+
+data:  dataset$re74 by dataset$treat
+t = 7.2456, df = 475.99, p-value = 1.748e-12
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ 2568.067 4479.258
+sample estimates:
+mean in group 0 mean in group 1 
+       5619.237        2095.574 </code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co">#another way</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">t.test</span>(dataset[, <span class="st">'re74'</span>] <span class="sc">~</span> dataset[, <span class="st">'treat'</span>])</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+    Welch Two Sample t-test
+
+data:  dataset[, "re74"] by dataset[, "treat"]
+t = 7.2456, df = 475.99, p-value = 1.748e-12
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ 2568.067 4479.258
+sample estimates:
+mean in group 0 mean in group 1 
+       5619.237        2095.574 </code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co">#with a fucntion</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">lapply</span>(continuous_confounders, <span class="cf">function</span>(variable){</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">t.test</span>(dataset[, variable] <span class="sc">~</span> dataset[, <span class="st">'treat'</span>])})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[[1]]
+
+    Welch Two Sample t-test
+
+data:  dataset[, variable] by dataset[, "treat"]
+t = 7.2456, df = 475.99, p-value = 1.748e-12
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ 2568.067 4479.258
+sample estimates:
+mean in group 0 mean in group 1 
+       5619.237        2095.574 
+
+
+[[2]]
+
+    Welch Two Sample t-test
+
+data:  dataset[, variable] by dataset[, "treat"]
+t = 3.2776, df = 356.22, p-value = 0.00115
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+  373.742 1495.116
+sample estimates:
+mean in group 0 mean in group 1 
+       2466.484        1532.055 
+
+
+[[3]]
+
+    Welch Two Sample t-test
+
+data:  dataset[, variable] by dataset[, "treat"]
+t = 2.9911, df = 510.57, p-value = 0.002914
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ 0.7598127 3.6683610
+sample estimates:
+mean in group 0 mean in group 1 
+       28.03030        25.81622 
+
+
+[[4]]
+
+    Welch Two Sample t-test
+
+data:  dataset[, variable] by dataset[, "treat"]
+t = -0.54676, df = 485.37, p-value = 0.5848
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ -0.5076687  0.2866393
+sample estimates:
+mean in group 0 mean in group 1 
+       10.23543        10.34595 </code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co">#escrever primeiro a segunda linha</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p>Calcular a propensão de pertencer ao treatment group</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co">#create model to compute propensities</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>model_propensity <span class="ot">&lt;-</span> <span class="fu">glm</span>(treat <span class="sc">~</span> re74 <span class="sc">+</span> re75 <span class="sc">+</span> age <span class="sc">+</span> educ <span class="sc">+</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>                          black <span class="sc">+</span> hispan <span class="sc">+</span> married <span class="sc">+</span> nodegree,</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>                        <span class="at">family =</span> <span class="st">"binomial"</span>,</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>                        <span class="at">data =</span> dataset)</span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(model_propensity)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Call:
+glm(formula = treat ~ re74 + re75 + age + educ + black + hispan + 
+    married + nodegree, family = "binomial", data = dataset)
+
+Coefficients:
+              Estimate Std. Error z value Pr(&gt;|z|)    
+(Intercept) -4.729e+00  1.017e+00  -4.649 3.33e-06 ***
+re74        -7.178e-05  2.875e-05  -2.497  0.01253 *  
+re75         5.345e-05  4.635e-05   1.153  0.24884    
+age          1.578e-02  1.358e-02   1.162  0.24521    
+educ         1.613e-01  6.513e-02   2.477  0.01325 *  
+black        3.065e+00  2.865e-01  10.699  &lt; 2e-16 ***
+hispan       9.836e-01  4.257e-01   2.311  0.02084 *  
+married     -8.321e-01  2.903e-01  -2.866  0.00415 ** 
+nodegree     7.073e-01  3.377e-01   2.095  0.03620 *  
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+(Dispersion parameter for binomial family taken to be 1)
+
+    Null deviance: 751.49  on 613  degrees of freedom
+Residual deviance: 487.84  on 605  degrees of freedom
+AIC: 505.84
+
+Number of Fisher Scoring iterations: 5</code></pre>
+</div>
+</div>
+<p>Ver a significância dos coeficienets e ver aqueles que podem explicar melhor.</p>
+<p>a idade não é uma boa variável</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(GGally)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Loading required package: ggplot2</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Registered S3 method overwritten by 'GGally':
+  method from   
+  +.gg   ggplot2</code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>cor_matrix <span class="ot">&lt;-</span> <span class="fu">cor</span>(dataset[, confounders])</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>gally_table <span class="ot">&lt;-</span> <span class="fu">ggpairs</span>(cor_matrix)</span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(gally_table)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="PSM_files/figure-html/unnamed-chunk-6-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Criar dataframe com os dados que que existe a probabilidade de fazer parte do treatment group</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="co">#create dataframe for common support region</span></span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>propensity_scores <span class="ot">&lt;-</span> <span class="fu">predict</span>(model_propensity, <span class="at">type =</span> <span class="st">"response"</span>)</span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a><span class="co">#experiemntar o fitted</span></span>
+<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a><span class="co">#Criar uma coluna com as probabilidades e os valores reais 0 e 1</span></span>
+<span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>propensity_dataframe <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">propensity_score =</span> propensity_scores,</span>
+<span id="cb25-7"><a href="#cb25-7" aria-hidden="true" tabindex="-1"></a>                                   <span class="at">treat =</span> model_propensity<span class="sc">$</span>model<span class="sc">$</span>treat)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p>Visualizar</p>
+<p>Prop score no terated é maior que no outro</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="co">#visualizing common support region</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="co">#install.packages("ggplot2")</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>propensity_dataframe <span class="sc">%&gt;%</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> propensity_score)) <span class="sc">+</span></span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> treat) <span class="sc">+</span> <span class="co"># ~ é o group "on"</span></span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_histogram</span>(<span class="at">binwidth =</span> <span class="fl">0.01</span>) <span class="sc">+</span></span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">xlab</span>(<span class="st">"Propensity score"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="PSM_files/figure-html/unnamed-chunk-8-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Fazer o match entre o treatmete e os individuos comparáveis com o tratment group</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co">#matching</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(MatchIt)</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>matching <span class="ot">&lt;-</span> <span class="fu">matchit</span>(treat <span class="sc">~</span> re74 <span class="sc">+</span> re75 <span class="sc">+</span> age <span class="sc">+</span> educ <span class="sc">+</span></span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>                      black <span class="sc">+</span> hispan <span class="sc">+</span> married <span class="sc">+</span> nodegree,</span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>                    <span class="at">data =</span> dataset,</span>
+<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a>                    <span class="at">method =</span> <span class="st">"nearest"</span>, <span class="co">#mais utilizado e rápido</span></span>
+<span id="cb27-7"><a href="#cb27-7" aria-hidden="true" tabindex="-1"></a>                    <span class="at">replace =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb27-8"><a href="#cb27-8" aria-hidden="true" tabindex="-1"></a>                    <span class="at">discard =</span> <span class="st">"both"</span>) <span class="co">#o que não estiver sobre opsto no gráfico inicial é descartado. S enão houver comprarção é descartado</span></span>
+<span id="cb27-9"><a href="#cb27-9" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(matching)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Call:
+matchit(formula = treat ~ re74 + re75 + age + educ + black + 
+    hispan + married + nodegree, data = dataset, method = "nearest", 
+    discard = "both", replace = TRUE)
+
+Summary of Balance for All Data:
+         Means Treated Means Control Std. Mean Diff. Var. Ratio eCDF Mean
+distance        0.5774        0.1822          1.7941     0.9211    0.3774
+re74         2095.5737     5619.2365         -0.7211     0.5181    0.2248
+re75         1532.0553     2466.4844         -0.2903     0.9563    0.1342
+age            25.8162       28.0303         -0.3094     0.4400    0.0813
+educ           10.3459       10.2354          0.0550     0.4959    0.0347
+black           0.8432        0.2028          1.7615          .    0.6404
+hispan          0.0595        0.1422         -0.3498          .    0.0827
+married         0.1892        0.5128         -0.8263          .    0.3236
+nodegree        0.7081        0.5967          0.2450          .    0.1114
+         eCDF Max
+distance   0.6444
+re74       0.4470
+re75       0.2876
+age        0.1577
+educ       0.1114
+black      0.6404
+hispan     0.0827
+married    0.3236
+nodegree   0.1114
+
+Summary of Balance for Matched Data:
+         Means Treated Means Control Std. Mean Diff. Var. Ratio eCDF Mean
+distance        0.5669        0.5669          0.0003     0.9846    0.0028
+re74         2179.3904     2417.1266         -0.0487     1.0583    0.0441
+re75         1485.9177     1389.1992          0.0300     2.2076    0.0616
+age            25.4463       24.2655          0.1650     0.5133    0.0770
+educ           10.3220       10.3503         -0.0140     0.5768    0.0229
+black           0.8362        0.8305          0.0155          .    0.0056
+hispan          0.0621        0.0678         -0.0239          .    0.0056
+married         0.1977        0.1356          0.1587          .    0.0621
+nodegree        0.6949        0.6893          0.0124          .    0.0056
+         eCDF Max Std. Pair Dist.
+distance   0.0508          0.0097
+re74       0.2316          0.6325
+re75       0.2260          0.6279
+age        0.3164          1.2342
+educ       0.0621          1.1324
+black      0.0056          0.0466
+hispan     0.0056          0.3106
+married    0.0621          0.5337
+nodegree   0.0056          0.9072
+
+Sample Sizes:
+              Control Treated
+All            429.       185
+Matched (ESS)   47.54     177
+Matched         82.       177
+Unmatched      290.         0
+Discarded       57.         8</code></pre>
+</div>
+</div>
+<p>er sample sizes</p>
+<p>185 sao so treatmete e apenas 177 tiveram match</p>
+<p>ver a mean Diff dos por indivíduos. ver se há muita ou não</p>
+<p>Descarta o que não tiver correspondência</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="co">#create dataframe with just matched data</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>matched_data <span class="ot">&lt;-</span> <span class="fu">match.data</span>(matching)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p>Ver se as médias são semelhantes</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="co">#looking at averages of the confounders in the matched dataset</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>matched_data <span class="sc">%&gt;%</span></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(treat) <span class="sc">%&gt;%</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="fu">one_of</span>(confounders)) <span class="sc">%&gt;%</span></span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise_all</span>(<span class="fu">list</span>(<span class="sc">~</span> <span class="fu">mean</span>(., <span class="at">na.rm =</span> <span class="cn">TRUE</span>)))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Adding missing grouping variables: `treat`</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 9
+  treat  re74  re75   age  educ black hispan married nodegree
+  &lt;int&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt;  &lt;dbl&gt;   &lt;dbl&gt;    &lt;dbl&gt;
+1     0 2209. 1588.  24.9  10.3 0.695 0.122    0.207    0.646
+2     1 2179. 1486.  25.4  10.3 0.836 0.0621   0.198    0.695</code></pre>
+</div>
+</div>
+<p>P value elevado quer dizer que a caratcteristiva é comparável. Não há diferença estatística</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="co">#t test the continuous confounders in the matched dataset</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a><span class="fu">lapply</span>(continuous_confounders, <span class="cf">function</span>(variable){</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">t.test</span>(matched_data[, variable] <span class="sc">~</span> matched_data[, <span class="st">'treat'</span>])})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[[1]]
+
+    Welch Two Sample t-test
+
+data:  matched_data[, variable] by matched_data[, "treat"]
+t = 0.048816, df = 177.91, p-value = 0.9611
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ -1175.906  1235.559
+sample estimates:
+mean in group 0 mean in group 1 
+       2209.217        2179.390 
+
+
+[[2]]
+
+    Welch Two Sample t-test
+
+data:  matched_data[, variable] by matched_data[, "treat"]
+t = 0.27087, df = 190.76, p-value = 0.7868
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ -641.5332  845.7736
+sample estimates:
+mean in group 0 mean in group 1 
+       1588.038        1485.918 
+
+
+[[3]]
+
+    Welch Two Sample t-test
+
+data:  matched_data[, variable] by matched_data[, "treat"]
+t = -0.44357, df = 116.79, p-value = 0.6582
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ -3.038924  1.926757
+sample estimates:
+mean in group 0 mean in group 1 
+       24.89024        25.44633 
+
+
+[[4]]
+
+    Welch Two Sample t-test
+
+data:  matched_data[, variable] by matched_data[, "treat"]
+t = 0.057653, df = 125.52, p-value = 0.9541
+alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
+95 percent confidence interval:
+ -0.6475209  0.6863799
+sample estimates:
+mean in group 0 mean in group 1 
+       10.34146        10.32203 </code></pre>
+</div>
+</div>
+<p>Ver o impacto do training no rendimento de 78 com a nova amostra <code>matched_data</code></p>
+<p>OS resultados são fracos. podemos não ter dados suficientes.</p>
+<p>A lista das independentes pode não ser suficiente</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb35"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="co">#checking impact of the training in the income of 78</span></span>
+<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>impact_training <span class="ot">&lt;-</span> <span class="fu">lm</span>(re78 <span class="sc">~</span> treat <span class="sc">+</span> re74 <span class="sc">+</span> re75 <span class="sc">+</span> age <span class="sc">+</span> educ <span class="sc">+</span></span>
+<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>                        black <span class="sc">+</span> hispan <span class="sc">+</span> married <span class="sc">+</span> nodegree, </span>
+<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>                      <span class="at">data =</span> matched_data)</span>
+<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(impact_training)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Call:
+lm(formula = re78 ~ treat + re74 + re75 + age + educ + black + 
+    hispan + married + nodegree, data = matched_data)
+
+Residuals:
+   Min     1Q Median     3Q    Max 
+ -8917  -4868  -1772   3497  27349 
+
+Coefficients:
+              Estimate Std. Error t value Pr(&gt;|t|)  
+(Intercept) -1.494e+02  3.926e+03  -0.038   0.9697  
+treat        1.513e+03  8.659e+02   1.747   0.0819 .
+re74         6.373e-02  1.134e-01   0.562   0.5747  
+re75         1.751e-01  1.799e-01   0.973   0.3314  
+age          2.620e+01  5.384e+01   0.487   0.6269  
+educ         4.387e+02  2.469e+02   1.777   0.0768 .
+black       -1.023e+03  1.234e+03  -0.829   0.4078  
+hispan      -4.168e+02  1.827e+03  -0.228   0.8197  
+married      3.959e+02  1.101e+03   0.360   0.7194  
+nodegree    -1.038e+02  1.212e+03  -0.086   0.9318  
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 6377 on 249 degrees of freedom
+Multiple R-squared:  0.06263,   Adjusted R-squared:  0.02875 
+F-statistic: 1.849 on 9 and 249 DF,  p-value: 0.0603</code></pre>
+</div>
+</div>
+<p>Robustness check</p>
+<p>remover uma variável e ver se os resultados são os mesmos. pr exeml re74. Fazer outra vez o match, se mudar muito quer dizer que o match é muito fraco</p>
+</section>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+window.document.addEventListener("DOMContentLoaded", function (event) {
+  const toggleBodyColorMode = (bsSheetEl) => {
+    const mode = bsSheetEl.getAttribute("data-mode");
+    const bodyEl = window.document.querySelector("body");
+    if (mode === "dark") {
+      bodyEl.classList.add("quarto-dark");
+      bodyEl.classList.remove("quarto-light");
+    } else {
+      bodyEl.classList.add("quarto-light");
+      bodyEl.classList.remove("quarto-dark");
+    }
+  }
+  const toggleBodyColorPrimary = () => {
+    const bsSheetEl = window.document.querySelector("link#quarto-bootstrap");
+    if (bsSheetEl) {
+      toggleBodyColorMode(bsSheetEl);
+    }
+  }
+  toggleBodyColorPrimary();  
+  const icon = "";
+  const anchorJS = new window.AnchorJS();
+  anchorJS.options = {
+    placement: 'right',
+    icon: icon
+  };
+  anchorJS.add('.anchored');
+  const isCodeAnnotation = (el) => {
+    for (const clz of el.classList) {
+      if (clz.startsWith('code-annotation-')) {                     
+        return true;
+      }
+    }
+    return false;
+  }
+  const clipboard = new window.ClipboardJS('.code-copy-button', {
+    text: function(trigger) {
+      const codeEl = trigger.previousElementSibling.cloneNode(true);
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+  });
+  clipboard.on('success', function(e) {
+    // button target
+    const button = e.trigger;
+    // don't keep focus
+    button.blur();
+    // flash "checked"
+    button.classList.add('code-copy-button-checked');
+    var currentTitle = button.getAttribute("title");
+    button.setAttribute("title", "Copied!");
+    let tooltip;
+    if (window.bootstrap) {
+      button.setAttribute("data-bs-toggle", "tooltip");
+      button.setAttribute("data-bs-placement", "left");
+      button.setAttribute("data-bs-title", "Copied!");
+      tooltip = new bootstrap.Tooltip(button, 
+        { trigger: "manual", 
+          customClass: "code-copy-button-tooltip",
+          offset: [0, -8]});
+      tooltip.show();    
+    }
+    setTimeout(function() {
+      if (tooltip) {
+        tooltip.hide();
+        button.removeAttribute("data-bs-title");
+        button.removeAttribute("data-bs-toggle");
+        button.removeAttribute("data-bs-placement");
+      }
+      button.setAttribute("title", currentTitle);
+      button.classList.remove('code-copy-button-checked');
+    }, 1000);
+    // clear code selection
+    e.clearSelection();
+  });
+    var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+    var mailtoRegex = new RegExp(/^mailto:/);
+      var filterRegex = new RegExp('/' + window.location.host + '/');
+    var isInternal = (href) => {
+        return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+    }
+    // Inspect non-navigation links and adorn them if external
+ 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool)');
+    for (var i=0; i<links.length; i++) {
+      const link = links[i];
+      if (!isInternal(link.href)) {
+        // undo the damage that might have been done by quarto-nav.js in the case of
+        // links that we want to consider external
+        if (link.dataset.originalHref !== undefined) {
+          link.href = link.dataset.originalHref;
+        }
+      }
+    }
+  function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+    const config = {
+      allowHTML: true,
+      maxWidth: 500,
+      delay: 100,
+      arrow: false,
+      appendTo: function(el) {
+          return el.parentElement;
+      },
+      interactive: true,
+      interactiveBorder: 10,
+      theme: 'quarto',
+      placement: 'bottom-start',
+    };
+    if (contentFn) {
+      config.content = contentFn;
+    }
+    if (onTriggerFn) {
+      config.onTrigger = onTriggerFn;
+    }
+    if (onUntriggerFn) {
+      config.onUntrigger = onUntriggerFn;
+    }
+    window.tippy(el, config); 
+  }
+  const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+  for (var i=0; i<noterefs.length; i++) {
+    const ref = noterefs[i];
+    tippyHover(ref, function() {
+      // use id or data attribute instead here
+      let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+      try { href = new URL(href).hash; } catch {}
+      const id = href.replace(/^#\/?/, "");
+      const note = window.document.getElementById(id);
+      if (note) {
+        return note.innerHTML;
+      } else {
+        return "";
+      }
+    });
+  }
+  const xrefs = window.document.querySelectorAll('a.quarto-xref');
+  const processXRef = (id, note) => {
+    // Strip column container classes
+    const stripColumnClz = (el) => {
+      el.classList.remove("page-full", "page-columns");
+      if (el.children) {
+        for (const child of el.children) {
+          stripColumnClz(child);
+        }
+      }
+    }
+    stripColumnClz(note)
+    if (id === null || id.startsWith('sec-')) {
+      // Special case sections, only their first couple elements
+      const container = document.createElement("div");
+      if (note.children && note.children.length > 2) {
+        container.appendChild(note.children[0].cloneNode(true));
+        for (let i = 1; i < note.children.length; i++) {
+          const child = note.children[i];
+          if (child.tagName === "P" && child.innerText === "") {
+            continue;
+          } else {
+            container.appendChild(child.cloneNode(true));
+            break;
+          }
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(container);
+        }
+        return container.innerHTML
+      } else {
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        return note.innerHTML;
+      }
+    } else {
+      // Remove any anchor links if they are present
+      const anchorLink = note.querySelector('a.anchorjs-link');
+      if (anchorLink) {
+        anchorLink.remove();
+      }
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(note);
+      }
+      // TODO in 1.5, we should make sure this works without a callout special case
+      if (note.classList.contains("callout")) {
+        return note.outerHTML;
+      } else {
+        return note.innerHTML;
+      }
+    }
+  }
+  for (var i=0; i<xrefs.length; i++) {
+    const xref = xrefs[i];
+    tippyHover(xref, undefined, function(instance) {
+      instance.disable();
+      let url = xref.getAttribute('href');
+      let hash = undefined; 
+      if (url.startsWith('#')) {
+        hash = url;
+      } else {
+        try { hash = new URL(url).hash; } catch {}
+      }
+      if (hash) {
+        const id = hash.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note !== null) {
+          try {
+            const html = processXRef(id, note.cloneNode(true));
+            instance.setContent(html);
+          } finally {
+            instance.enable();
+            instance.show();
+          }
+        } else {
+          // See if we can fetch this
+          fetch(url.split('#')[0])
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.getElementById(id);
+            if (note !== null) {
+              const html = processXRef(id, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      } else {
+        // See if we can fetch a full url (with no hash to target)
+        // This is a special case and we should probably do some content thinning / targeting
+        fetch(url)
+        .then(res => res.text())
+        .then(html => {
+          const parser = new DOMParser();
+          const htmlDoc = parser.parseFromString(html, "text/html");
+          const note = htmlDoc.querySelector('main.content');
+          if (note !== null) {
+            // This should only happen for chapter cross references
+            // (since there is no id in the URL)
+            // remove the first header
+            if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+              note.children[0].remove();
+            }
+            const html = processXRef(null, note);
+            instance.setContent(html);
+          } 
+        }).finally(() => {
+          instance.enable();
+          instance.show();
+        });
+      }
+    }, function(instance) {
+    });
+  }
+      let selectedAnnoteEl;
+      const selectorForAnnotation = ( cell, annotation) => {
+        let cellAttr = 'data-code-cell="' + cell + '"';
+        let lineAttr = 'data-code-annotation="' +  annotation + '"';
+        const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+        return selector;
+      }
+      const selectCodeLines = (annoteEl) => {
+        const doc = window.document;
+        const targetCell = annoteEl.getAttribute("data-target-cell");
+        const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+        const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+        const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+        const lineIds = lines.map((line) => {
+          return targetCell + "-" + line;
+        })
+        let top = null;
+        let height = null;
+        let parent = null;
+        if (lineIds.length > 0) {
+            //compute the position of the single el (top and bottom and make a div)
+            const el = window.document.getElementById(lineIds[0]);
+            top = el.offsetTop;
+            height = el.offsetHeight;
+            parent = el.parentElement.parentElement;
+          if (lineIds.length > 1) {
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+            height = bottom - top;
+          }
+          if (top !== null && height !== null && parent !== null) {
+            // cook up a div (if necessary) and position it 
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            div.style.top = top - 2 + "px";
+            div.style.height = height + 4 + "px";
+            div.style.left = 0;
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            gutterDiv.style.top = top - 2 + "px";
+            gutterDiv.style.height = height + 4 + "px";
+          }
+          selectedAnnoteEl = annoteEl;
+        }
+      };
+      const unselectCodeLines = () => {
+        const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+        elementsIds.forEach((elId) => {
+          const div = window.document.getElementById(elId);
+          if (div) {
+            div.remove();
+          }
+        });
+        selectedAnnoteEl = undefined;
+      };
+        // Handle positioning of the toggle
+    window.addEventListener(
+      "resize",
+      throttle(() => {
+        elRect = undefined;
+        if (selectedAnnoteEl) {
+          selectCodeLines(selectedAnnoteEl);
+        }
+      }, 10)
+    );
+    function throttle(fn, ms) {
+    let throttle = false;
+    let timer;
+      return (...args) => {
+        if(!throttle) { // first call gets through
+            fn.apply(this, args);
+            throttle = true;
+        } else { // all the others get throttled
+            if(timer) clearTimeout(timer); // cancel #2
+            timer = setTimeout(() => {
+              fn.apply(this, args);
+              timer = throttle = false;
+            }, ms);
+        }
+      };
+    }
+      // Attach click handler to the DT
+      const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+      for (const annoteDlNode of annoteDls) {
+        annoteDlNode.addEventListener('click', (event) => {
+          const clickedEl = event.target;
+          if (clickedEl !== selectedAnnoteEl) {
+            unselectCodeLines();
+            const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+            if (activeEl) {
+              activeEl.classList.remove('code-annotation-active');
+            }
+            selectCodeLines(clickedEl);
+            clickedEl.classList.add('code-annotation-active');
+          } else {
+            // Unselect the line
+            unselectCodeLines();
+            clickedEl.classList.remove('code-annotation-active');
+          }
+        });
+      }
+  const findCites = (el) => {
+    const parentEl = el.parentElement;
+    if (parentEl) {
+      const cites = parentEl.dataset.cites;
+      if (cites) {
+        return {
+          el,
+          cites: cites.split(' ')
+        };
+      } else {
+        return findCites(el.parentElement)
+      }
+    } else {
+      return undefined;
+    }
+  };
+  var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+  for (var i=0; i<bibliorefs.length; i++) {
+    const ref = bibliorefs[i];
+    const citeInfo = findCites(ref);
+    if (citeInfo) {
+      tippyHover(citeInfo.el, function() {
+        var popup = window.document.createElement('div');
+        citeInfo.cites.forEach(function(cite) {
+          var citeDiv = window.document.createElement('div');
+          citeDiv.classList.add('hanging-indent');
+          citeDiv.classList.add('csl-entry');
+          var biblioDiv = window.document.getElementById('ref-' + cite);
+          if (biblioDiv) {
+            citeDiv.innerHTML = biblioDiv.innerHTML;
+          }
+          popup.appendChild(citeDiv);
+        });
+        return popup.innerHTML;
+      });
+    }
+  }
+});
+</script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

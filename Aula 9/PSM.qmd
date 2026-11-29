@@ -1,0 +1,293 @@
+---
+title: "Propensity Score MAtching" 
+subtitle: "Econometric Methods"
+date: June 6, 2024
+toc: true
+format: pdf
+theme: cerulean
+---
+
+# Introduction - PSM
+
+Propensity Score Matching (PSM) is a statistical technique used in observational studies to estimate the causal effect of a treatment or intervention. It aims to balance the distribution of observed covariates between treated and control groups, making them comparable and reducing the potential bias introduced by confounding variables. PSM is widely used in various fields, including economics, social sciences, and healthcare research. In this document, we will explore the concept of PSM and its application in econometric methods.
+
+PSM technique solve the problem of selection bias. Selection bias refers to a situation where the sample used for analysis is not representative of the population of interest, leading to biased estimates of the causal relationship between variables. It occurs when the selection process for including individuals or units in the sample is influenced by factors that are related to the outcome being studied.
+
+In other words, selection bias arises when there are systematic differences between the treatment group and the control group that are not accounted for in the analysis. This can occur when individuals or units are not randomly assigned to treatment or control groups, but rather self-select or are selected based on certain characteristics or criteria.
+
+## Some Papers
+
+[On the Go: How Mobile Shopping Affects Customer Purchase Behavior](https://www.sciencedirect.com/science/article/abs/pii/S0022435915000032)
+
+# Problem Statement
+
+As a Strategic HR/People manager, you propose a training program
+
+The focus of the training is on alaytics.
+
+Goals
+
+-   Give tools for better decision making in the company
+
+-   Increase Employee Satisfaction
+
+-   Decrease Employee turnover
+
+-   Internal success of the candidates
+
+The program is completly voluntary
+
+3 months after, you are asked to provide an oveview of the program results. **How do you do it?**
+
+# Propensity Score Matching framework
+
+-   Both groups may be inerently different from the start. Hence, they are not comparable.
+
+-   Beware of self-selection bias
+
+-   A possible solution is Propensity Score Matching.
+
+-   In a nutshell, you create a counterfactual group with similar characteristics to your treatment group
+
+Control group - heteregeneous
+
+treatment group - homogeneious
+
+Encontrar as características do treatment group e encontrar indivíduos semelhantes no control group - match group - real control group
+
+Remaining elements - unmatched group
+
+## Assumptions
+
+### Unconfoundness
+
+-   The control variables chosen and identified are enough to (almost) eliminate self selection-bias
+
+-   Basically we aim at there being no difference between control and treatment group
+
+-   In other words, it is like the control group is as good as if it was randomized
+
+Baiscamente, o propensity score é a probabilidade de alguém estar no treatmente group
+
+### Common support region
+
+-   You can only match comparable individuals
+
+-   To maximize this overlap (between non-participants and participants group), we should have a big enough control group
+
+    ![](images/paste-2.png)
+
+Key ideas:
+
+1.  Finding how good you are at predicting whether someone is part of the treatment group
+
+2.  There will be people with super high likelihood of participating. You are not likely to find a control group for them.![](images/Imagem%20sem%20título-3.png)
+
+Vamos comparar indivíduos com probabilidades similares de pertencer ao treatment group
+
+## Step by step application
+
+1.  Variable selecttion
+
+2.  Summary statistics of the covariates
+
+3.  Logistic regression to assess Common Suppor Region
+
+4.  Matching
+
+5.  T test to assess groups' comparability
+
+6.  Impact assessment
+
+## T test
+
+Test any statistical hypothesis in which the test statistic follows a Student's t-distribution under the null hypothesis.
+
+Inpractical terms: Helps us understand whether one group is different than the other.
+
+How do we know: By looking at the p value of the test results.
+
+Test T comparar grupos para perceber se são diferentes ou não.
+
+P-value elevado - os grupos não são diferentes
+
+P-value baixo - os grupos são diferentes
+
+# Case study
+
+## Intro
+
+-   In the 1970s, the National Support Work Demonstration held training programs for disadvanged workers
+
+-   Highly competent individuals were selected for the training (treatment)
+
+-   How do we measure the impact? We are in front of a selection bias problem
+
+## Loading data
+
+`treat` variable determines if the individual is treated or not.
+
+```{r}
+#loading dataset
+rm(list=ls())
+library(MatchIt)
+dataset <- read.csv("lalonde.csv")
+head(dataset)
+```
+
+Ver a performance de re78 no treatment groups vs non-treatment group
+
+```{r}
+#looking at the income average in 78
+library(dplyr)
+dataset %>%
+  group_by(treat) %>%
+  summarise(mean_income_78 = mean(re78))
+```
+
+income mean for treatment group is: 6349
+
+income mean for non-treatment group is: 6984
+
+/ Analisar as caratcteisticas dos determinates
+
+Aqui concluímos que não temos grupos comparáveis (médias diferentes)
+
+```{r}
+#looking at averages of the confounders
+confounders <- c("re74", "re75", "age", "educ", "black", "hispan", "married",
+                 "nodegree")
+dataset %>%
+  group_by(treat) %>%
+  select(one_of(confounders)) %>%
+  summarise_all(list(~ mean(., na.rm = TRUE)))
+```
+
+Verificar se há diferenças estatísticas entre os grupos (apenas par**a variáveis contínuas**)
+
+```{r}
+#t test the continuous confounders
+continuous_confounders <- c("re74", "re75", "age", "educ")
+t.test(dataset$re74 ~ dataset$treat) #low p-value -> groups are very different
+#another way
+t.test(dataset[, 're74'] ~ dataset[, 'treat'])
+#with a fucntion
+lapply(continuous_confounders, function(variable){
+  t.test(dataset[, variable] ~ dataset[, 'treat'])})
+#escrever primeiro a segunda linha
+```
+
+Calcular a propensão de pertencer ao treatment group
+
+```{r}
+#create model to compute propensities
+model_propensity <- glm(treat ~ re74 + re75 + age + educ +
+                          black + hispan + married + nodegree,
+                        family = "binomial",
+                        data = dataset)
+summary(model_propensity)
+```
+
+Ver a significância dos coeficienets e ver aqueles que podem explicar melhor.
+
+a idade não é uma boa variável
+
+```{r}
+library(GGally)
+library(ggplot2)
+cor_matrix <- cor(dataset[, confounders])
+gally_table <- ggpairs(cor_matrix)
+print(gally_table)
+
+```
+
+Criar dataframe com os dados que que existe a probabilidade de fazer parte do treatment group
+
+```{r}
+#create dataframe for common support region
+propensity_scores <- predict(model_propensity, type = "response")
+#experiemntar o fitted
+
+#Criar uma coluna com as probabilidades e os valores reais 0 e 1
+propensity_dataframe <- data.frame(propensity_score = propensity_scores,
+                                   treat = model_propensity$model$treat)
+```
+
+Visualizar
+
+Prop score no terated é maior que no outro
+
+```{r}
+#visualizing common support region
+#install.packages("ggplot2")
+library(ggplot2)
+propensity_dataframe %>%
+  ggplot(aes(x = propensity_score)) +
+  facet_wrap(~ treat) + # ~ é o group "on"
+  geom_histogram(binwidth = 0.01) +
+  xlab("Propensity score")
+
+```
+
+Fazer o match entre o treatmete e os individuos comparáveis com o tratment group
+
+```{r}
+#matching
+library(MatchIt)
+matching <- matchit(treat ~ re74 + re75 + age + educ +
+                      black + hispan + married + nodegree,
+                    data = dataset,
+                    method = "nearest", #mais utilizado e rápido
+                    replace = TRUE,
+                    discard = "both") #o que não estiver sobre opsto no gráfico inicial é descartado. S enão houver comprarção é descartado
+summary(matching)
+```
+
+er sample sizes
+
+185 sao so treatmete e apenas 177 tiveram match
+
+ver a mean Diff dos por indivíduos. ver se há muita ou não
+
+Descarta o que não tiver correspondência
+
+```{r}
+#create dataframe with just matched data
+matched_data <- match.data(matching)
+```
+
+Ver se as médias são semelhantes
+
+```{r}
+#looking at averages of the confounders in the matched dataset
+matched_data %>%
+  group_by(treat) %>%
+  select(one_of(confounders)) %>%
+  summarise_all(list(~ mean(., na.rm = TRUE)))
+```
+
+P value elevado quer dizer que a caratcteristiva é comparável. Não há diferença estatística
+
+```{r}
+#t test the continuous confounders in the matched dataset
+lapply(continuous_confounders, function(variable){
+  t.test(matched_data[, variable] ~ matched_data[, 'treat'])})
+```
+
+Ver o impacto do training no rendimento de 78 com a nova amostra `matched_data`
+
+OS resultados são fracos. podemos não ter dados suficientes.
+
+A lista das independentes pode não ser suficiente
+
+```{r}
+#checking impact of the training in the income of 78
+impact_training <- lm(re78 ~ treat + re74 + re75 + age + educ +
+                        black + hispan + married + nodegree, 
+                      data = matched_data)
+summary(impact_training)
+```
+
+Robustness check
+
+remover uma variável e ver se os resultados são os mesmos. pr exeml re74. Fazer outra vez o match, se mudar muito quer dizer que o match é muito fraco
