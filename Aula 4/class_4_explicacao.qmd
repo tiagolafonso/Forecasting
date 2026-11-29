@@ -1,0 +1,253 @@
+---
+title: "Aula 4 - Explicacao do script class_4.r"
+author: "Metodos Econometricos"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+execute:
+  echo: true
+  warning: false
+  message: false
+lang: pt
+---
+
+# Objetivo do script
+
+Este script faz uma analise de serie temporal de vendas mensais e compara metodos de previsao.
+
+Fluxo geral:
+
+1. Limpar o ambiente e carregar bibliotecas.
+2. Ler os dados e criar a serie temporal.
+3. Visualizar nivel, diferencas e sazonalidade.
+4. Estimar modelos simples (`naive` e `snaive`).
+5. Estimar `ETS`.
+6. Estimar `ARIMA` automatico (com parte sazonal).
+7. Gerar previsoes para 12 meses.
+
+# Preparacao
+
+```{r}
+# limpar ambiente
+rm(list = ls())
+
+# carregar bibliotecas
+library(tidyverse)
+library(fpp2)
+```
+
+Explicacao:
+
+- `rm(list = ls())`: remove objetos do ambiente para evitar conflito com execucoes anteriores.
+- `tidyverse`: conjunto de pacotes para manipulacao e visualizacao.
+- `fpp2`: funcoes classicas de previsao (`naive`, `snaive`, `ets`, `auto.arima`, etc.).
+
+# Leitura dos dados e criacao da serie temporal
+
+```{r}
+# importar ficheiro csv
+sales <- read.csv("real_sales_per_day.csv")
+
+# ver nome das colunas
+colnames(sales)
+
+# criar serie temporal mensal
+a_series <- ts(sales[,2], start = c(1992,1), frequency = 12)
+```
+
+Explicacao:
+
+- `read.csv(...)`: le o ficheiro com os dados.
+- `sales[,2]`: usa a segunda coluna como variavel de vendas.
+- `ts(..., start = c(1992,1), frequency = 12)`: define uma serie mensal a partir de janeiro de 1992.
+
+Nota:
+
+- O nome `a_series` e apenas para facilitar a leitura neste documento. No script original, o nome usado e `sales_ts`.
+
+# Visualizacao inicial
+
+```{r}
+autoplot(a_series) +
+  ggtitle("Vendas mensais") +
+  ylab("Vendas M$") +
+  theme_minimal()
+```
+
+O grafico permite ver:
+
+- Tendencia de longo prazo.
+- Possivel sazonalidade (padrao repetido por mes).
+- Variabilidade ao longo do tempo.
+
+# Diferenciacao (1a diferenca)
+
+```{r}
+# primeira diferenca
+D_sales <- diff(a_series)
+
+autoplot(D_sales) +
+  ggtitle("Vendas mensais em 1a diferenca") +
+  ylab("Delta Vendas") +
+  theme_minimal()
+```
+
+Explicacao:
+
+- `diff(...)` calcula $y_t - y_{t-1}$.
+- A diferenciacao ajuda a remover tendencia e aproximar estacionariedade.
+
+# Analise de sazonalidade
+
+```{r}
+ggseasonplot(a_series) +
+  ggtitle("Grafico sazonal") +
+  ylab("Vendas M$")
+
+
+ggsubseriesplot(a_series) +
+  ggtitle("Subseries mensais") +
+  ylab("Vendas M$")
+```
+
+Interpretacao:
+
+- `ggseasonplot`: compara os mesmos meses entre anos.
+- `ggsubseriesplot`: mostra comportamento medio por mes.
+
+Se houver padrao consistente por mes, existe sazonalidade relevante.
+
+# Modelos de referencia: naive e snaive
+
+```{r}
+# com sazonalidade
+fit_snaive <- snaive(D_sales)
+summary(fit_snaive)
+checkresiduals(fit_snaive)
+
+# sem sazonalidade
+fit_naive <- naive(D_sales)
+summary(fit_naive)
+```
+
+Explicacao:
+
+- `naive`: previsao igual ao ultimo valor observado.
+- `snaive`: previsao igual ao valor da mesma epoca anterior (ex.: mesmo mes do ano anterior).
+
+Nota tecnica:
+
+- No script original, estes modelos foram ajustados na serie diferenciada (`D_sales`).
+- Em muitos casos, tambem faz sentido testar `naive` e `snaive` diretamente na serie em nivel.
+
+Graficos:
+
+```{r}
+autoplot(fit_snaive) +
+  ggtitle("Previsao SNaive") +
+  ylab("Delta Vendas")
+
+autoplot(fit_naive) +
+  ggtitle("Previsao Naive") +
+  ylab("Delta Vendas")
+```
+
+# Suavizacao exponencial (ETS)
+
+```{r}
+fit_ets <- ets(a_series)
+summary(fit_ets)
+checkresiduals(fit_ets)
+
+forecast_ets <- forecast(fit_ets, h = 12)
+autoplot(forecast_ets) +
+  ggtitle("Previsao ETS (12 meses)") +
+  ylab("Vendas M$")
+```
+
+Explicacao:
+
+- `ets(...)` escolhe automaticamente uma estrutura de erro, tendencia e sazonalidade.
+- `checkresiduals(...)` ajuda a verificar se os residuos parecem ruido branco.
+- `forecast(..., h = 12)` gera previsoes para 12 periodos a frente.
+
+# ARIMA automatico (com componente sazonal)
+
+```{r}
+fit_arima <- auto.arima(
+  a_series,
+  d = 1,
+  D = 1,
+  stepwise = FALSE,
+  trace = TRUE,
+  approximation = FALSE
+)
+
+summary(fit_arima)
+checkresiduals(fit_arima)
+
+forecast_arima <- forecast(fit_arima, h = 12)
+autoplot(forecast_arima) +
+  ggtitle("Previsao ARIMA (12 meses)") +
+  ylab("Vendas M$")
+
+autoplot(forecast_arima, include = 60) +
+  ggtitle("Previsao ARIMA com historico recente") +
+  ylab("Vendas M$")
+
+forecast_arima
+```
+
+Explicacao:
+
+- `auto.arima(...)` procura o melhor modelo segundo criterios de informacao (tipicamente AICc).
+- `d = 1` e `D = 1` forcam uma diferenca nao sazonal e uma sazonal.
+- `stepwise = FALSE` e `approximation = FALSE` tornam a busca mais completa (e mais lenta).
+
+# Sobre a linha `sqrt(39129)`
+
+No script original aparece:
+
+```{r}
+sqrt(39129)
+```
+
+Esta linha apenas calcula a raiz quadrada desse numero e nao afeta os modelos.
+
+# Como escolher o melhor modelo
+
+Criterios praticos:
+
+1. Erros menores em teste (MAE, RMSE, MAPE).
+2. Residuos sem autocorrelacao relevante.
+3. Coerencia economica das previsoes.
+
+Exemplo simples de comparacao com validacao temporal:
+
+```{r}
+# exemplo curto: separar treino e teste
+n <- length(a_series)
+train <- window(a_series, end = time(a_series)[n - 12])
+test  <- window(a_series, start = time(a_series)[n - 11])
+
+m_ets <- ets(train)
+m_arima <- auto.arima(train)
+
+f_ets <- forecast(m_ets, h = 12)
+f_arima <- forecast(m_arima, h = 12)
+
+accuracy(f_ets, test)
+accuracy(f_arima, test)
+```
+
+# Resumo final
+
+O script esta bem estruturado para introduzir previsao em series temporais:
+
+- Comeca com exploracao e diagnostico visual.
+- Compara modelos simples e modelos mais sofisticados.
+- Produz previsoes para apoio a decisao.
+
+Como proximo passo, o ideal e validar os modelos fora da amostra e escolher com base em desempenho preditivo.

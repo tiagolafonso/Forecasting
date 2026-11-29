@@ -1,0 +1,8 @@
+sigma dos erros dos modelos (desvio padrão)
+
+naive= 1145.971
+snaive= 286.5849
+
+ETS = 218.8133~
+
+ARIMA = 197.8105

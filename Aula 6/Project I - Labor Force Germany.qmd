@@ -1,0 +1,38 @@
+---
+title: "Project I - Labor Force Germany"
+subtitle: "Métodos Econométricos Aula 6"
+author: "Tiago Afonso"
+date: today
+format: docx
+toc: true
+---
+
+# Previsão da % da população ativa para a Alemanha
+
+## preaprar o ambiente
+
+```{r}
+#| output: false
+#| label: setup
+#| warning: false
+library(readxl)
+library(forecast)
+library(tseries)
+library(lmtest)
+library(ggplot2)
+
+# importar
+dados <- read_excel("lb_ger.xlsx")
+```
+
+eh gewg ewg weg **EWgwg** wegwg *rrr* ewbgowbg `install.packages("forecast")` ewbgowbg
+
+Segundo a @eq-simples bgobew
+
+$$y_t=\beta_0+\beta_1X_t+\mu_t$$ {#eq-simples}
+
+- $\mu_t$ é o erro
+- $X_t$ é a variável explicativa
+- $y_t$ é a variável dependente
+- $\beta_0$ é a constante
+- $\beta_1$ é a inclinação

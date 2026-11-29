@@ -1,0 +1,243 @@
+---
+title: "Previsão do Índice de Produção Industrial"
+author: "Tiago Afonso"
+date: today
+toc: true
+format: html
+---
+
+# Introdução
+
+O objetivo deste documento é ilustrar a aplicação de diferentes modelos de previsão a uma série temporal económica — o **Índice de Produção Industrial (IPI)**. Começamos pela análise exploratória dos dados e, em seguida, estimamos quatro modelos com complexidade crescente:
+
+1. **Naive** (passeio aleatório sem sazonalidade)
+2. **Seasonal Naive** (passeio aleatório com sazonalidade)
+3. **Alisamento Exponencial (ETS)**
+4. **ARIMA / SARIMA**
+
+Para cada modelo, apresentamos a equação subjacente, os resultados da estimação e a análise dos resíduos.
+
+## Preparação do ambiente
+
+1.  Limpar o ambiente do `R:`
+
+```{r}
+#| label: clean_env
+#| echo: false
+rm(list = ls())
+```
+
+2.  Carregar bibliotecas:
+
+```{r}
+#| label: load_libraries
+#| message: false
+#| warning: false
+#| output: false
+library(fpp2)
+library(tidyverse)
+library(readxl)
+library(openxlsx)
+```
+
+Se aparecer o erro "`There is no package called ...`", é necessário executar a função `install.packages("nome_da_biblioteca")` na consola do `Positron`.
+
+# Dados
+
+Importamos o ficheiro `ipi_monthly.xlsx` e convertemos os dados num objeto de série temporal (`ts`) com frequência mensal, com início em janeiro de 2000.
+
+```{r}
+ipi <- read_excel("ipi_monthly.xlsx", sheet = "Folha1")
+ipi_ts <- ts(ipi[, 2], start = c(2000, 1), frequency = 12)
+```
+
+## Visualização da série
+
+```{r}
+autoplot(ipi_ts) +
+    ggtitle("Índice de Produção Industrial") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+A série apresenta uma tendência e um padrão sazonal visíveis. Para estabilizar a média, calculamos a **primeira diferença**:
+
+```{r}
+D_ipi <- diff(ipi_ts)
+
+autoplot(D_ipi) +
+    ggtitle("Primeira diferença do IPI") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+O gráfico de sub-séries sazonais permite analisar o comportamento mensal:
+
+```{r}
+ggsubseriesplot(D_ipi) +
+    ggtitle("Sub-séries sazonais (ΔIPI)") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+
+# Modelos de Previsão
+
+## Modelo 1 — Naive (Passeio Aleatório)
+
+O modelo *naive* assume que a melhor previsão para o próximo período é o valor observado no período atual. Formalmente:
+
+$$
+\color{purple} \hat{y}_{T+h|T} = y_T
+$$
+
+onde $y_T$ é a última observação disponível e $h$ é o horizonte de previsão. Aplicamos este modelo à série diferenciada:
+
+```{r}
+fit_naive <- naive(D_ipi)
+summary(fit_naive)
+```
+
+
+## Modelo 2 — Seasonal Naive (Passeio Aleatório Sazonal)
+
+Quando existe sazonalidade, o modelo *seasonal naive* utiliza a observação do mesmo período do ano anterior como previsão:
+
+$$
+\color{purple} \hat{y}_{T+h|T} = y_{T+h-m}
+$$
+
+onde $m$ é o período sazonal (neste caso, $m=12$ meses).
+
+```{r}
+fit_snaive <- snaive(D_ipi)
+summary(fit_snaive)
+```
+
+### Análise de resíduos
+
+A análise dos resíduos permite-nos verificar se o modelo capta adequadamente a estrutura dos dados. Resíduos bem comportados devem assemelhar-se a ruído branco.
+
+```{r}
+checkresiduals(fit_snaive)
+```
+
+### Previsão
+
+```{r}
+autoplot(fit_snaive) +
+    ggtitle("Previsão — Seasonal Naive") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+
+
+## Modelo 3 — Alisamento Exponencial (ETS)
+
+Os modelos ETS (*Error, Trend, Seasonality*) decompõem a série em três componentes — erro, tendência e sazonalidade — que podem ser aditivos (A) ou multiplicativos (M). A forma geral do modelo é:
+
+$$
+\color{purple} y_t = \ell_{t-1} + b_{t-1} + s_{t-m} + \varepsilon_t
+$$
+
+onde $\ell_t$ é o nível, $b_t$ a tendência e $s_t$ a componente sazonal (no caso aditivo). A função `ets()` seleciona automaticamente a melhor especificação segundo o critério AIC.
+
+```{r}
+fit_ets <- ets(ipi_ts)
+summary(fit_ets)
+```
+
+### Decomposição da série
+
+```{r}
+autoplot(fit_ets) +
+    ggtitle("Decomposição ETS do IPI") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+### Análise de resíduos
+
+```{r}
+checkresiduals(fit_ets)
+```
+
+### Previsão a 36 meses
+
+```{r}
+forecast_ets <- forecast(fit_ets, h = 36)
+
+autoplot(forecast_ets) +
+    ggtitle("Previsão ETS — 36 meses") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+
+
+## Modelo 4 — ARIMA / SARIMA
+
+O modelo SARIMA combina componentes autorregressivos (AR) e de médias móveis (MA) com diferenciação regular e sazonal. A notação geral é:
+
+$$
+\color{purple} \text{ARIMA}(p, d, q)(P, D, Q)_m
+$$
+
+onde:
+
+- $p$, $d$, $q$ — ordens AR, de diferenciação e MA da parte regular
+- $P$, $D$, $Q$ — ordens AR, de diferenciação e MA da parte sazonal
+- $m$ — período sazonal
+
+A equação do modelo pode ser escrita usando o operador de atraso $B$:
+
+$$
+\color{purple} \Phi(B^m)\,\phi(B)\,(1-B)^d\,(1-B^m)^D\,y_t = \Theta(B^m)\,\theta(B)\,\varepsilon_t
+$$
+
+Utilizamos `auto.arima()` para selecionar automaticamente a melhor especificação:
+
+```{r}
+fit_arima <- auto.arima(ipi_ts,
+    d = 1, D = 1,
+    stepwise = FALSE,
+    trace = TRUE,
+    approximation = FALSE
+)
+summary(fit_arima)
+```
+
+### Análise de resíduos
+
+```{r}
+checkresiduals(fit_arima)
+```
+
+### Previsão a 36 meses
+
+```{r}
+forecast_arima <- forecast(fit_arima, h = 36)
+
+autoplot(forecast_arima) +
+    ggtitle("Previsão SARIMA — 36 meses") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+
+# Exportação dos Resultados
+
+Criamos um ficheiro Excel com as previsões dos dois modelos mais sofisticados (ETS e SARIMA) para os próximos 36 meses:
+
+```{r}
+results <- data.frame(
+    Date = seq(as.Date("2026-01-01"), by = "month", length.out = 36),
+    ETS_Forecast = forecast_ets$mean,
+    ARIMA_Forecast = forecast_arima$mean
+)
+
+write.xlsx(results, "forecast_results.xlsx", rowNames = FALSE)
+```
+
+O ficheiro `forecast_results.xlsx` contém as previsões mensais de ambos os modelos, facilitando a análise comparativa fora do R.

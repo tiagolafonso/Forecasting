@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="pt" xml:lang="pt"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.36">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Metodos Econometricos">
+
+<title>Aula 4 - Explicacao do script class_4.r</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="class_4_explicacao_files/libs/clipboard/clipboard.min.js"></script>
+<script src="class_4_explicacao_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="class_4_explicacao_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="class_4_explicacao_files/libs/quarto-html/popper.min.js"></script>
+<script src="class_4_explicacao_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="class_4_explicacao_files/libs/quarto-html/anchor.min.js"></script>
+<link href="class_4_explicacao_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="class_4_explicacao_files/libs/quarto-html/quarto-syntax-highlighting-845c23b38eaddc0f92fda52bfe77a8c8.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="class_4_explicacao_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="class_4_explicacao_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="class_4_explicacao_files/libs/bootstrap/bootstrap-efbb37e9afcc02144ebbc7afd12a776f.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Índice</h2>
+   
+  <ul>
+  <li><a href="#objetivo-do-script" id="toc-objetivo-do-script" class="nav-link active" data-scroll-target="#objetivo-do-script"><span class="header-section-number">1</span> Objetivo do script</a></li>
+  <li><a href="#preparacao" id="toc-preparacao" class="nav-link" data-scroll-target="#preparacao"><span class="header-section-number">2</span> 1) Preparacao</a></li>
+  <li><a href="#leitura-dos-dados-e-criacao-da-serie-temporal" id="toc-leitura-dos-dados-e-criacao-da-serie-temporal" class="nav-link" data-scroll-target="#leitura-dos-dados-e-criacao-da-serie-temporal"><span class="header-section-number">3</span> 2) Leitura dos dados e criacao da serie temporal</a></li>
+  <li><a href="#visualizacao-inicial" id="toc-visualizacao-inicial" class="nav-link" data-scroll-target="#visualizacao-inicial"><span class="header-section-number">4</span> 3) Visualizacao inicial</a></li>
+  <li><a href="#diferenciacao-1a-diferenca" id="toc-diferenciacao-1a-diferenca" class="nav-link" data-scroll-target="#diferenciacao-1a-diferenca"><span class="header-section-number">5</span> 4) Diferenciacao (1a diferenca)</a></li>
+  <li><a href="#analise-de-sazonalidade" id="toc-analise-de-sazonalidade" class="nav-link" data-scroll-target="#analise-de-sazonalidade"><span class="header-section-number">6</span> 5) Analise de sazonalidade</a></li>
+  <li><a href="#modelos-de-referencia-naive-e-snaive" id="toc-modelos-de-referencia-naive-e-snaive" class="nav-link" data-scroll-target="#modelos-de-referencia-naive-e-snaive"><span class="header-section-number">7</span> 6) Modelos de referencia: naive e snaive</a></li>
+  <li><a href="#suavizacao-exponencial-ets" id="toc-suavizacao-exponencial-ets" class="nav-link" data-scroll-target="#suavizacao-exponencial-ets"><span class="header-section-number">8</span> 7) Suavizacao exponencial (ETS)</a></li>
+  <li><a href="#arima-automatico-com-componente-sazonal" id="toc-arima-automatico-com-componente-sazonal" class="nav-link" data-scroll-target="#arima-automatico-com-componente-sazonal"><span class="header-section-number">9</span> 8) ARIMA automatico (com componente sazonal)</a></li>
+  <li><a href="#sobre-a-linha-sqrt39129" id="toc-sobre-a-linha-sqrt39129" class="nav-link" data-scroll-target="#sobre-a-linha-sqrt39129"><span class="header-section-number">10</span> 9) Sobre a linha <code>sqrt(39129)</code></a></li>
+  <li><a href="#como-escolher-o-melhor-modelo" id="toc-como-escolher-o-melhor-modelo" class="nav-link" data-scroll-target="#como-escolher-o-melhor-modelo"><span class="header-section-number">11</span> 10) Como escolher o melhor modelo</a></li>
+  <li><a href="#resumo-final" id="toc-resumo-final" class="nav-link" data-scroll-target="#resumo-final"><span class="header-section-number">12</span> Resumo final</a></li>
+  </ul>
+</nav>
+</div>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Aula 4 - Explicacao do script class_4.r</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Autor</div>
+    <div class="quarto-title-meta-contents">
+             <p>Metodos Econometricos </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="objetivo-do-script" class="level1" data-number="1">
+<h1 data-number="1"><span class="header-section-number">1</span> Objetivo do script</h1>
+<p>Este script faz uma analise de serie temporal de vendas mensais e compara metodos de previsao.</p>
+<p>Fluxo geral:</p>
+<ol type="1">
+<li>Limpar o ambiente e carregar bibliotecas.</li>
+<li>Ler os dados e criar a serie temporal.</li>
+<li>Visualizar nivel, diferencas e sazonalidade.</li>
+<li>Estimar modelos simples (<code>naive</code> e <code>snaive</code>).</li>
+<li>Estimar <code>ETS</code>.</li>
+<li>Estimar <code>ARIMA</code> automatico (com parte sazonal).</li>
+<li>Gerar previsoes para 12 meses.</li>
+</ol>
+</section>
+<section id="preparacao" class="level1" data-number="2">
+<h1 data-number="2"><span class="header-section-number">2</span> 1) Preparacao</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># limpar ambiente</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span>(<span class="at">list =</span> <span class="fu">ls</span>())</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># carregar bibliotecas</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(fpp2)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>rm(list = ls())</code>: remove objetos do ambiente para evitar conflito com execucoes anteriores.</li>
+<li><code>tidyverse</code>: conjunto de pacotes para manipulacao e visualizacao.</li>
+<li><code>fpp2</code>: funcoes classicas de previsao (<code>naive</code>, <code>snaive</code>, <code>ets</code>, <code>auto.arima</code>, etc.).</li>
+</ul>
+</section>
+<section id="leitura-dos-dados-e-criacao-da-serie-temporal" class="level1" data-number="3">
+<h1 data-number="3"><span class="header-section-number">3</span> 2) Leitura dos dados e criacao da serie temporal</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># importar ficheiro csv</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>sales <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(<span class="st">"real_sales_per_day.csv"</span>)</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># ver nome das colunas</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="fu">colnames</span>(sales)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] "DATE"          "Sales.Per.Day"</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># criar serie temporal mensal</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>a_series <span class="ot">&lt;-</span> <span class="fu">ts</span>(sales[,<span class="dv">2</span>], <span class="at">start =</span> <span class="fu">c</span>(<span class="dv">1992</span>,<span class="dv">1</span>), <span class="at">frequency =</span> <span class="dv">12</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>read.csv(...)</code>: le o ficheiro com os dados.</li>
+<li><code>sales[,2]</code>: usa a segunda coluna como variavel de vendas.</li>
+<li><code>ts(..., start = c(1992,1), frequency = 12)</code>: define uma serie mensal a partir de janeiro de 1992.</li>
+</ul>
+<p>Nota:</p>
+<ul>
+<li>O nome <code>a_series</code> e apenas para facilitar a leitura neste documento. No script original, o nome usado e <code>sales_ts</code>.</li>
+</ul>
+</section>
+<section id="visualizacao-inicial" class="level1" data-number="4">
+<h1 data-number="4"><span class="header-section-number">4</span> 3) Visualizacao inicial</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(a_series) <span class="sc">+</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Vendas mensais"</span>) <span class="sc">+</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>) <span class="sc">+</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-3-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>O grafico permite ver:</p>
+<ul>
+<li>Tendencia de longo prazo.</li>
+<li>Possivel sazonalidade (padrao repetido por mes).</li>
+<li>Variabilidade ao longo do tempo.</li>
+</ul>
+</section>
+<section id="diferenciacao-1a-diferenca" class="level1" data-number="5">
+<h1 data-number="5"><span class="header-section-number">5</span> 4) Diferenciacao (1a diferenca)</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># primeira diferenca</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>D_sales <span class="ot">&lt;-</span> <span class="fu">diff</span>(a_series)</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(D_sales) <span class="sc">+</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Vendas mensais em 1a diferenca"</span>) <span class="sc">+</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Delta Vendas"</span>) <span class="sc">+</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-4-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>diff(...)</code> calcula <span class="math inline">\(y_t - y_{t-1}\)</span>.</li>
+<li>A diferenciacao ajuda a remover tendencia e aproximar estacionariedade.</li>
+</ul>
+</section>
+<section id="analise-de-sazonalidade" class="level1" data-number="6">
+<h1 data-number="6"><span class="header-section-number">6</span> 5) Analise de sazonalidade</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">ggseasonplot</span>(a_series) <span class="sc">+</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Grafico sazonal"</span>) <span class="sc">+</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-5-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">ggsubseriesplot</span>(a_series) <span class="sc">+</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Subseries mensais"</span>) <span class="sc">+</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-5-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Interpretacao:</p>
+<ul>
+<li><code>ggseasonplot</code>: compara os mesmos meses entre anos.</li>
+<li><code>ggsubseriesplot</code>: mostra comportamento medio por mes.</li>
+</ul>
+<p>Se houver padrao consistente por mes, existe sazonalidade relevante.</p>
+</section>
+<section id="modelos-de-referencia-naive-e-snaive" class="level1" data-number="7">
+<h1 data-number="7"><span class="header-section-number">7</span> 6) Modelos de referencia: naive e snaive</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># com sazonalidade</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>fit_snaive <span class="ot">&lt;-</span> <span class="fu">snaive</span>(D_sales)</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit_snaive)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Forecast method: Seasonal naive method
+
+Model Information:
+Call: snaive(y = D_sales) 
+
+Residual sd: 286.5849 
+
+Error measures:
+                    ME     RMSE      MAE      MPE     MAPE MASE       ACF1
+Training set 0.6259018 286.5849 230.0816 58.83638 129.3811    1 -0.4498537
+
+Forecasts:
+         Point Forecast       Lo 80       Hi 80       Lo 95      Hi 95
+Jan 2018    -3824.98954 -4192.26291 -3457.71617 -4386.68568 -3263.2934
+Feb 2018     1197.21985   829.94648  1564.49322   635.52371  1758.9160
+Mar 2018      615.41387   248.14050   982.68724    53.71773  1177.1100
+Apr 2018      -71.88096  -439.15433   295.39241  -633.57710   489.8152
+May 2018      486.47393   119.20056   853.74730   -75.22221  1048.1701
+Jun 2018       66.77573  -300.49764   434.04910  -494.92041   628.4719
+Jul 2018     -682.72384 -1049.99721  -315.45047 -1244.41998  -121.0277
+Aug 2018      426.47485    59.20148   793.74822  -135.22129   988.1710
+Sep 2018     -252.57478  -619.84815   114.69859  -814.27092   309.1214
+Oct 2018     -301.53370  -668.80707    65.73967  -863.22984   260.1624
+Nov 2018     1256.18753   888.91416  1623.46090   694.49139  1817.8837
+Dec 2018     1389.08213  1021.80876  1756.35550   827.38599  1950.7783
+Jan 2019    -3824.98954 -4344.39252 -3305.58656 -4619.34785 -3030.6312
+Feb 2019     1197.21985   677.81687  1716.62283   402.86154  1991.5782
+Mar 2019      615.41387    96.01089  1134.81685  -178.94444  1409.7722
+Apr 2019      -71.88096  -591.28394   447.52202  -866.23927   722.4773
+May 2019      486.47393   -32.92905  1005.87691  -307.88438  1280.8322
+Jun 2019       66.77573  -452.62725   586.17871  -727.58258   861.1340
+Jul 2019     -682.72384 -1202.12682  -163.32086 -1477.08215   111.6345
+Aug 2019      426.47485   -92.92813   945.87783  -367.88346  1220.8332
+Sep 2019     -252.57478  -771.97776   266.82820 -1046.93309   541.7835
+Oct 2019     -301.53370  -820.93668   217.86928 -1095.89201   492.8246
+Nov 2019     1256.18753   736.78455  1775.59051   461.82922  2050.5458
+Dec 2019     1389.08213   869.67915  1908.48511   594.72382  2183.4404</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checkresiduals</span>(fit_snaive)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-6-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+    Ljung-Box test
+
+data:  Residuals from Seasonal naive method
+Q* = 532.51, df = 24, p-value &lt; 2.2e-16
+
+Model df: 0.   Total lags used: 24</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># sem sazonalidade</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>fit_naive <span class="ot">&lt;-</span> <span class="fu">naive</span>(D_sales)</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit_naive)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Forecast method: Naive method
+
+Model Information:
+Call: naive(y = D_sales) 
+
+Residual sd: 1966.3932 
+
+Error measures:
+                   ME     RMSE      MAE       MPE     MAPE     MASE       ACF1
+Training set 2.744199 1966.393 1226.464 -125.8883 560.7752 5.330561 -0.6267536
+
+Forecasts:
+         Point Forecast     Lo 80    Hi 80      Lo 95     Hi 95
+Jan 2018       1389.082 -1130.952 3909.116  -2464.978  5243.142
+Feb 2018       1389.082 -2174.784 4952.949  -4061.381  6839.546
+Mar 2018       1389.082 -2975.745 5753.909  -5286.345  8064.509
+Apr 2018       1389.082 -3650.986 6429.151  -6319.037  9097.202
+May 2018       1389.082 -4245.886 7024.050  -7228.858 10007.022
+Jun 2018       1389.082 -4783.716 7561.880  -8051.398 10829.562
+Jul 2018       1389.082 -5278.302 8056.466  -8807.802 11585.966
+Aug 2018       1389.082 -5738.651 8516.815  -9511.845 12290.009
+Sep 2018       1389.082 -6171.021 8949.185 -10173.097 12951.261
+Oct 2018       1389.082 -6579.966 9358.130 -10798.525 13576.689</code></pre>
+</div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>naive</code>: previsao igual ao ultimo valor observado.</li>
+<li><code>snaive</code>: previsao igual ao valor da mesma epoca anterior (ex.: mesmo mes do ano anterior).</li>
+</ul>
+<p>Nota tecnica:</p>
+<ul>
+<li>No script original, estes modelos foram ajustados na serie diferenciada (<code>D_sales</code>).</li>
+<li>Em muitos casos, tambem faz sentido testar <code>naive</code> e <code>snaive</code> diretamente na serie em nivel.</li>
+</ul>
+<p>Graficos:</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(fit_snaive) <span class="sc">+</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Previsao SNaive"</span>) <span class="sc">+</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Delta Vendas"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-7-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(fit_naive) <span class="sc">+</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Previsao Naive"</span>) <span class="sc">+</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Delta Vendas"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-7-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="suavizacao-exponencial-ets" class="level1" data-number="8">
+<h1 data-number="8"><span class="header-section-number">8</span> 7) Suavizacao exponencial (ETS)</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>fit_ets <span class="ot">&lt;-</span> <span class="fu">ets</span>(a_series)</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit_ets)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>ETS(A,Ad,A) 
+
+Call:
+ets(y = a_series)
+
+  Smoothing parameters:
+    alpha = 0.3432 
+    beta  = 0.049 
+    gamma = 1e-04 
+    phi   = 0.9272 
+
+  Initial states:
+    l = 8500.2011 
+    b = 44.9313 
+    s = 1840.386 204.8422 -367.136 -309.8499 142.3849 -103.6584
+           345.2443 268.8423 30.2628 -120.758 -485.2079 -1445.353
+
+  sigma:  218.8133
+
+     AIC     AICc      BIC 
+5172.585 5174.919 5239.959 
+
+Training set error measures:
+                   ME     RMSE     MAE       MPE     MAPE      MASE        ACF1
+Training set 19.42164 212.7686 169.611 0.1533163 1.471308 0.4569217 -0.04666676</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checkresiduals</span>(fit_ets)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-8-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+    Ljung-Box test
+
+data:  Residuals from ETS(A,Ad,A)
+Q* = 341.43, df = 24, p-value &lt; 2.2e-16
+
+Model df: 0.   Total lags used: 24</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>forecast_ets <span class="ot">&lt;-</span> <span class="fu">forecast</span>(fit_ets, <span class="at">h =</span> <span class="dv">12</span>)</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(forecast_ets) <span class="sc">+</span></span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Previsao ETS (12 meses)"</span>) <span class="sc">+</span></span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-8-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>ets(...)</code> escolhe automaticamente uma estrutura de erro, tendencia e sazonalidade.</li>
+<li><code>checkresiduals(...)</code> ajuda a verificar se os residuos parecem ruido branco.</li>
+<li><code>forecast(..., h = 12)</code> gera previsoes para 12 periodos a frente.</li>
+</ul>
+</section>
+<section id="arima-automatico-com-componente-sazonal" class="level1" data-number="9">
+<h1 data-number="9"><span class="header-section-number">9</span> 8) ARIMA automatico (com componente sazonal)</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>fit_arima <span class="ot">&lt;-</span> <span class="fu">auto.arima</span>(</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  a_series,</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">d =</span> <span class="dv">1</span>,</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">D =</span> <span class="dv">1</span>,</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">stepwise =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">trace =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">approximation =</span> <span class="cn">FALSE</span></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+ ARIMA(0,1,0)(0,1,0)[12]                    : 4234.044
+ ARIMA(0,1,0)(0,1,1)[12]                    : 4206.784
+ ARIMA(0,1,0)(0,1,2)[12]                    : Inf
+ ARIMA(0,1,0)(1,1,0)[12]                    : 4235.509
+ ARIMA(0,1,0)(1,1,1)[12]                    : Inf
+ ARIMA(0,1,0)(1,1,2)[12]                    : Inf
+ ARIMA(0,1,0)(2,1,0)[12]                    : 4209.16
+ ARIMA(0,1,0)(2,1,1)[12]                    : 4115.185
+ ARIMA(0,1,0)(2,1,2)[12]                    : 4089.378
+ ARIMA(0,1,1)(0,1,0)[12]                    : 4143.512
+ ARIMA(0,1,1)(0,1,1)[12]                    : 4104.258
+ ARIMA(0,1,1)(0,1,2)[12]                    : Inf
+ ARIMA(0,1,1)(1,1,0)[12]                    : 4140.117
+ ARIMA(0,1,1)(1,1,1)[12]                    : Inf
+ ARIMA(0,1,1)(1,1,2)[12]                    : Inf
+ ARIMA(0,1,1)(2,1,0)[12]                    : 4118.975
+ ARIMA(0,1,1)(2,1,1)[12]                    : 4048.264
+ ARIMA(0,1,1)(2,1,2)[12]                    : 4034.182
+ ARIMA(0,1,2)(0,1,0)[12]                    : 4139.381
+ ARIMA(0,1,2)(0,1,1)[12]                    : 4090.92
+ ARIMA(0,1,2)(0,1,2)[12]                    : Inf
+ ARIMA(0,1,2)(1,1,0)[12]                    : 4131.313
+ ARIMA(0,1,2)(1,1,1)[12]                    : Inf
+ ARIMA(0,1,2)(1,1,2)[12]                    : Inf
+ ARIMA(0,1,2)(2,1,0)[12]                    : 4110.528
+ ARIMA(0,1,2)(2,1,1)[12]                    : 4049.003
+ ARIMA(0,1,3)(0,1,0)[12]                    : 4132.483
+ ARIMA(0,1,3)(0,1,1)[12]                    : 4083.88
+ ARIMA(0,1,3)(0,1,2)[12]                    : Inf
+ ARIMA(0,1,3)(1,1,0)[12]                    : 4123.851
+ ARIMA(0,1,3)(1,1,1)[12]                    : Inf
+ ARIMA(0,1,3)(2,1,0)[12]                    : 4104.362
+ ARIMA(0,1,4)(0,1,0)[12]                    : 4131.35
+ ARIMA(0,1,4)(0,1,1)[12]                    : 4071.073
+ ARIMA(0,1,4)(1,1,0)[12]                    : 4117.101
+ ARIMA(0,1,5)(0,1,0)[12]                    : 4115.624
+ ARIMA(1,1,0)(0,1,0)[12]                    : 4168.216
+ ARIMA(1,1,0)(0,1,1)[12]                    : 4132.953
+ ARIMA(1,1,0)(0,1,2)[12]                    : Inf
+ ARIMA(1,1,0)(1,1,0)[12]                    : 4166.884
+ ARIMA(1,1,0)(1,1,1)[12]                    : Inf
+ ARIMA(1,1,0)(1,1,2)[12]                    : Inf
+ ARIMA(1,1,0)(2,1,0)[12]                    : 4142.849
+ ARIMA(1,1,0)(2,1,1)[12]                    : 4067.238
+ ARIMA(1,1,0)(2,1,2)[12]                    : 4051.107
+ ARIMA(1,1,1)(0,1,0)[12]                    : 4142.325
+ ARIMA(1,1,1)(0,1,1)[12]                    : 4099.632
+ ARIMA(1,1,1)(0,1,2)[12]                    : Inf
+ ARIMA(1,1,1)(1,1,0)[12]                    : 4137.161
+ ARIMA(1,1,1)(1,1,1)[12]                    : Inf
+ ARIMA(1,1,1)(1,1,2)[12]                    : Inf
+ ARIMA(1,1,1)(2,1,0)[12]                    : 4116.262
+ ARIMA(1,1,1)(2,1,1)[12]                    : 4049.605
+ ARIMA(1,1,2)(0,1,0)[12]                    : 4134.699
+ ARIMA(1,1,2)(0,1,1)[12]                    : 4091.29
+ ARIMA(1,1,2)(0,1,2)[12]                    : Inf
+ ARIMA(1,1,2)(1,1,0)[12]                    : 4128.283
+ ARIMA(1,1,2)(1,1,1)[12]                    : Inf
+ ARIMA(1,1,2)(2,1,0)[12]                    : 4109.192
+ ARIMA(1,1,3)(0,1,0)[12]                    : 4120.693
+ ARIMA(1,1,3)(0,1,1)[12]                    : 4071.111
+ ARIMA(1,1,3)(1,1,0)[12]                    : 4111.874
+ ARIMA(1,1,4)(0,1,0)[12]                    : Inf
+ ARIMA(2,1,0)(0,1,0)[12]                    : 4123.974
+ ARIMA(2,1,0)(0,1,1)[12]                    : 4060.133
+ ARIMA(2,1,0)(0,1,2)[12]                    : Inf
+ ARIMA(2,1,0)(1,1,0)[12]                    : 4106.331
+ ARIMA(2,1,0)(1,1,1)[12]                    : Inf
+ ARIMA(2,1,0)(1,1,2)[12]                    : Inf
+ ARIMA(2,1,0)(2,1,0)[12]                    : 4086.665
+ ARIMA(2,1,0)(2,1,1)[12]                    : 4037.158
+ ARIMA(2,1,1)(0,1,0)[12]                    : 4121.98
+ ARIMA(2,1,1)(0,1,1)[12]                    : 4049.504
+ ARIMA(2,1,1)(0,1,2)[12]                    : Inf
+ ARIMA(2,1,1)(1,1,0)[12]                    : 4098.969
+ ARIMA(2,1,1)(1,1,1)[12]                    : Inf
+ ARIMA(2,1,1)(2,1,0)[12]                    : 4078.441
+ ARIMA(2,1,2)(0,1,0)[12]                    : 4123.794
+ ARIMA(2,1,2)(0,1,1)[12]                    : Inf
+ ARIMA(2,1,2)(1,1,0)[12]                    : Inf
+ ARIMA(2,1,3)(0,1,0)[12]                    : Inf
+ ARIMA(3,1,0)(0,1,0)[12]                    : 4122.678
+ ARIMA(3,1,0)(0,1,1)[12]                    : 4047.783
+ ARIMA(3,1,0)(0,1,2)[12]                    : Inf
+ ARIMA(3,1,0)(1,1,0)[12]                    : 4098.14
+ ARIMA(3,1,0)(1,1,1)[12]                    : Inf
+ ARIMA(3,1,0)(2,1,0)[12]                    : 4076.674
+ ARIMA(3,1,1)(0,1,0)[12]                    : 4123.987
+ ARIMA(3,1,1)(0,1,1)[12]                    : 4049.381
+ ARIMA(3,1,1)(1,1,0)[12]                    : 4099.742
+ ARIMA(3,1,2)(0,1,0)[12]                    : 4126.116
+ ARIMA(4,1,0)(0,1,0)[12]                    : 4122.501
+ ARIMA(4,1,0)(0,1,1)[12]                    : 4048.931
+ ARIMA(4,1,0)(1,1,0)[12]                    : 4099.209
+ ARIMA(4,1,1)(0,1,0)[12]                    : 4124.51
+ ARIMA(5,1,0)(0,1,0)[12]                    : 4124.066
+
+
+
+ Best model: ARIMA(0,1,1)(2,1,2)[12]                    </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit_arima)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Series: a_series 
+ARIMA(0,1,1)(2,1,2)[12] 
+
+Coefficients:
+          ma1    sar1     sar2     sma1    sma2
+      -0.4758  0.7712  -0.6064  -1.2262  0.4865
+s.e.   0.0492  0.0749   0.0753   0.0790  0.0875
+
+sigma^2 = 39129:  log likelihood = -2010.95
+AIC=4033.89   AICc=4034.18   BIC=4056.1
+
+Training set error measures:
+                   ME     RMSE      MAE         MPE     MAPE      MASE
+Training set 3.049428 192.0197 146.7168 0.008578404 1.247377 0.3952462
+                    ACF1
+Training set -0.00530226</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checkresiduals</span>(fit_arima)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-9-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+    Ljung-Box test
+
+data:  Residuals from ARIMA(0,1,1)(2,1,2)[12]
+Q* = 77.732, df = 19, p-value = 4.559e-09
+
+Model df: 5.   Total lags used: 24</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>forecast_arima <span class="ot">&lt;-</span> <span class="fu">forecast</span>(fit_arima, <span class="at">h =</span> <span class="dv">12</span>)</span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(forecast_arima) <span class="sc">+</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Previsao ARIMA (12 meses)"</span>) <span class="sc">+</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-9-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="fu">autoplot</span>(forecast_arima, <span class="at">include =</span> <span class="dv">60</span>) <span class="sc">+</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggtitle</span>(<span class="st">"Previsao ARIMA com historico recente"</span>) <span class="sc">+</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ylab</span>(<span class="st">"Vendas M$"</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="class_4_explicacao_files/figure-html/unnamed-chunk-9-3.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>forecast_arima</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>         Point Forecast    Lo 80    Hi 80    Lo 95    Hi 95
+Jan 2018       12927.67 12674.16 13181.17 12539.96 13315.37
+Feb 2018       14085.40 13799.17 14371.62 13647.66 14523.14
+Mar 2018       14546.20 14230.63 14861.76 14063.58 15028.82
+Apr 2018       14572.81 14230.40 14915.21 14049.15 15096.47
+May 2018       15024.70 14657.42 15391.99 14462.99 15586.42
+Jun 2018       14876.39 14485.80 15266.98 14279.04 15473.74
+Jul 2018       14432.39 14019.81 14844.96 13801.41 15063.36
+Aug 2018       14823.62 14390.18 15257.07 14160.72 15486.52
+Sep 2018       14375.86 13922.50 14829.22 13682.50 15069.21
+Oct 2018       14321.57 13849.14 14794.01 13599.05 15044.10
+Nov 2018       15275.86 14785.09 15766.63 14525.30 16026.43
+Dec 2018       16641.70 16133.26 17150.14 15864.11 17419.30</code></pre>
+</div>
+</div>
+<p>Explicacao:</p>
+<ul>
+<li><code>auto.arima(...)</code> procura o melhor modelo segundo criterios de informacao (tipicamente AICc).</li>
+<li><code>d = 1</code> e <code>D = 1</code> forcam uma diferenca nao sazonal e uma sazonal.</li>
+<li><code>stepwise = FALSE</code> e <code>approximation = FALSE</code> tornam a busca mais completa (e mais lenta).</li>
+</ul>
+</section>
+<section id="sobre-a-linha-sqrt39129" class="level1" data-number="10">
+<h1 data-number="10"><span class="header-section-number">10</span> 9) Sobre a linha <code>sqrt(39129)</code></h1>
+<p>No script original aparece:</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="dv">39129</span>)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 197.8105</code></pre>
+</div>
+</div>
+<p>Esta linha apenas calcula a raiz quadrada desse numero e nao afeta os modelos.</p>
+</section>
+<section id="como-escolher-o-melhor-modelo" class="level1" data-number="11">
+<h1 data-number="11"><span class="header-section-number">11</span> 10) Como escolher o melhor modelo</h1>
+<p>Criterios praticos:</p>
+<ol type="1">
+<li>Erros menores em teste (MAE, RMSE, MAPE).</li>
+<li>Residuos sem autocorrelacao relevante.</li>
+<li>Coerencia economica das previsoes.</li>
+</ol>
+<p>Exemplo simples de comparacao com validacao temporal:</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="co"># exemplo curto: separar treino e teste</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">length</span>(a_series)</span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>train <span class="ot">&lt;-</span> <span class="fu">window</span>(a_series, <span class="at">end =</span> <span class="fu">time</span>(a_series)[n <span class="sc">-</span> <span class="dv">12</span>])</span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>test  <span class="ot">&lt;-</span> <span class="fu">window</span>(a_series, <span class="at">start =</span> <span class="fu">time</span>(a_series)[n <span class="sc">-</span> <span class="dv">11</span>])</span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a>m_ets <span class="ot">&lt;-</span> <span class="fu">ets</span>(train)</span>
+<span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a>m_arima <span class="ot">&lt;-</span> <span class="fu">auto.arima</span>(train)</span>
+<span id="cb34-8"><a href="#cb34-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-9"><a href="#cb34-9" aria-hidden="true" tabindex="-1"></a>f_ets <span class="ot">&lt;-</span> <span class="fu">forecast</span>(m_ets, <span class="at">h =</span> <span class="dv">12</span>)</span>
+<span id="cb34-10"><a href="#cb34-10" aria-hidden="true" tabindex="-1"></a>f_arima <span class="ot">&lt;-</span> <span class="fu">forecast</span>(m_arima, <span class="at">h =</span> <span class="dv">12</span>)</span>
+<span id="cb34-11"><a href="#cb34-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-12"><a href="#cb34-12" aria-hidden="true" tabindex="-1"></a><span class="fu">accuracy</span>(f_ets, test)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                    ME     RMSE      MAE        MPE     MAPE      MASE
+Training set  18.56944 211.3557 168.9588  0.1478668 1.474786 0.4537841
+Test set     -26.42148 237.9839 188.3596 -0.2759546 1.352490 0.5058901
+                    ACF1 Theil's U
+Training set -0.04206814        NA
+Test set      0.11362636 0.2823742</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="fu">accuracy</span>(f_arima, test)</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                     ME     RMSE      MAE         MPE     MAPE      MASE
+Training set  -3.479446 218.2945 168.4035 -0.04922659 1.427652 0.4522926
+Test set     -47.201061 233.2908 185.2552 -0.41834044 1.335053 0.4975522
+                    ACF1 Theil's U
+Training set -0.09466598        NA
+Test set      0.24331497 0.2802691</code></pre>
+</div>
+</div>
+</section>
+<section id="resumo-final" class="level1" data-number="12">
+<h1 data-number="12"><span class="header-section-number">12</span> Resumo final</h1>
+<p>O script esta bem estruturado para introduzir previsao em series temporais:</p>
+<ul>
+<li>Comeca com exploracao e diagnostico visual.</li>
+<li>Compara modelos simples e modelos mais sofisticados.</li>
+<li>Produz previsoes para apoio a decisao.</li>
+</ul>
+<p>Como proximo passo, o ideal e validar os modelos fora da amostra e escolher com base em desempenho preditivo.</p>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copiada");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copiada");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

@@ -1,0 +1,385 @@
+---
+title: "Previsão do Índice de Produção Industrial"
+author: "Tiago Afonso"
+date: today
+toc: true
+format:
+  html:
+    embed-resources: true
+    self-contained: true
+---
+
+# Introdução
+
+O objetivo deste documento é ilustrar a aplicação de diferentes modelos de previsão a uma série temporal económica — o **Índice de Produção Industrial (IPI)**. O IPI é um indicador conjuntural que mede a evolução do volume de produção do setor industrial, excluídos a construção e os serviços. Trata-se de uma variável fundamental para a análise macroeconómica, pois reflete o ritmo da atividade económica e antecipa, com frequência, os movimentos do PIB.
+
+A previsão de séries temporais consiste em projetar valores futuros com base na informação passada da própria série. Em econometria, distinguem-se habitualmente duas famílias de abordagens:
+
+- **Métodos de referência (*benchmarks*):** modelos simples (Naive, Seasonal Naive) que servem de ponto de comparação. Se um modelo sofisticado não superar estes *benchmarks*, o ganho de complexidade não se justifica.
+- **Métodos estruturados:** modelos que captam padrões sistemáticos da série, como o Alisamento Exponencial (ETS) e os modelos ARIMA/SARIMA.
+
+Neste documento, estimamos quatro modelos com complexidade crescente:
+
+1. **Naive** — passeio aleatório sem sazonalidade
+2. **Seasonal Naive** — passeio aleatório com sazonalidade
+3. **Alisamento Exponencial (ETS)** — decomposição em nível, tendência e sazonalidade
+4. **ARIMA / SARIMA** — modelação da estrutura de autocorrelação
+
+Para cada modelo, apresentamos a equação subjacente, os pressupostos, os resultados da estimação e a análise dos resíduos. A avaliação da qualidade preditiva baseia-se em métricas de erro como o RMSE (*Root Mean Squared Error*), o MAE (*Mean Absolute Error*) e o MASE (*Mean Absolute Scaled Error*), bem como na análise diagnóstica dos resíduos.
+
+## Preparação do ambiente
+
+1.  Limpar o ambiente do `R:`
+
+```{r}
+#| label: clean_env
+#| echo: false
+rm(list = ls())
+```
+
+2.  Carregar bibliotecas:
+
+```{r}
+#| label: load_libraries
+#| message: false
+#| warning: false
+#| output: false
+library(fpp2)
+library(tidyverse)
+library(readxl)
+library(openxlsx)
+```
+
+Se aparecer o erro "`There is no package called ...`", é necessário executar a função `install.packages("nome_da_biblioteca")` na consola do `Positron`.
+
+# Dados
+
+Importamos o ficheiro `ipi_monthly.xlsx` e convertemos os dados num objeto de série temporal (`ts`) com frequência mensal, com início em janeiro de 2000. A função `ts()` cria um objeto que regista a frequência de observação (12 = mensal) e o ponto de início, informação essencial para que as funções de previsão identifiquem corretamente a sazonalidade.
+
+```{r}
+ipi <- read_excel("ipi_monthly.xlsx", sheet = "Folha1")
+ipi_ts <- ts(ipi[, 2], start = c(2000, 1), frequency = 12)
+```
+
+## Visualização da série
+
+A análise visual é o primeiro passo na modelação de séries temporais. Permite identificar **tendência** (evolução de longo prazo), **sazonalidade** (padrões repetitivos ao longo do ano) e eventuais **quebras estruturais** (alterações abruptas no comportamento da série, por exemplo devido a crises económicas).
+
+```{r}
+autoplot(ipi_ts) +
+    ggtitle("Índice de Produção Industrial") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+A série apresenta uma tendência e um padrão sazonal visíveis. Muitos modelos de previsão (nomeadamente o ARIMA) exigem que a série seja **estacionária**, isto é, que a sua média e variância se mantenham aproximadamente constantes ao longo do tempo. Para remover a tendência e estabilizar a média, calculamos a **primeira diferença**:
+
+$$
+\Delta y_t = y_t - y_{t-1}
+$$
+
+Se a série original tiver uma raiz unitária (não estacionária em nível), a série diferenciada deverá ser estacionária. Este procedimento corresponde ao parâmetro $d$ na notação ARIMA. Caso a série apresente também uma raiz unitária sazonal, pode ser necessária uma diferenciação sazonal ($D$), ou seja, $\Delta_{12} y_t = y_t - y_{t-12}$.
+
+```{r}
+D_ipi <- diff(ipi_ts)
+
+autoplot(D_ipi) +
+    ggtitle("Primeira diferença do IPI") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+O gráfico de sub-séries sazonais (*subseries plot*) agrupa as observações por mês e permite avaliar se existem diferenças sistemáticas entre os meses do ano. As linhas horizontais azuis representam a média de cada mês. Se estas médias variarem significativamente de mês para mês, existe evidência de **sazonalidade determinística**.
+
+```{r}
+ggsubseriesplot(D_ipi) +
+    ggtitle("Sub-séries sazonais (ΔIPI)") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+### Autocorrelação
+
+A função de autocorrelação (ACF) e a função de autocorrelação parcial (PACF) são ferramentas essenciais para identificar a estrutura temporal da série. A **ACF** mede a correlação entre $y_t$ e $y_{t-k}$ para vários desfasamentos $k$. A **PACF** mede essa mesma correlação, mas após remover o efeito dos desfasamentos intermédios.
+
+Regras práticas para a identificação de modelos ARIMA:
+
+| Padrão observado | ACF | PACF | Modelo sugerido |
+|---|---|---|---|
+| Decaimento exponencial | Decai gradualmente | Corte abrupto em $p$ | AR($p$) |
+| Corte abrupto em $q$ | Corte abrupto | Decai gradualmente | MA($q$) |
+| Decaimento dos dois lados | Decai | Decai | ARMA($p$,$q$) |
+
+Picos significativos nos desfasamentos sazonais (12, 24, …) indicam a presença de componentes sazonais (SAR ou SMA).
+
+```{r}
+ggAcf(D_ipi) +
+    ggtitle("ACF — Primeira diferença do IPI") +
+    theme_minimal()
+
+ggPacf(D_ipi) +
+    ggtitle("PACF — Primeira diferença do IPI") +
+    theme_minimal()
+```
+
+
+# Modelos de Previsão
+
+Nesta secção, estimamos quatro modelos de previsão. Os dois primeiros — Naive e Seasonal Naive — são modelos de referência (*benchmarks*). Os dois últimos — ETS e SARIMA — são modelos estruturados que procuram captar os padrões da série de forma mais sofisticada. A comparação com os *benchmarks* é fundamental: um modelo complexo só é útil se produzir previsões melhores do que os métodos mais simples.
+
+## Modelo 1 — Naive (Passeio Aleatório)
+
+O modelo *naive* (ou passeio aleatório) assume que a melhor previsão para qualquer horizonte futuro é simplesmente o último valor observado. Este modelo é equivalente a um processo ARIMA(0,1,0), onde a série diferenciada é ruído branco. Formalmente:
+
+$$
+\color{purple} \hat{y}_{T+h|T} = y_T
+$$
+
+onde $y_T$ é a última observação disponível e $h$ é o horizonte de previsão.
+
+**Pressupostos:** o modelo assume que a série segue um passeio aleatório, i.e., que as variações $y_t - y_{t-1}$ são independentes e identicamente distribuídas (i.i.d.) com média zero. Trata-se de um modelo sem memória: toda a informação relevante está condensada no último valor.
+
+**Quando é adequado:** em séries financeiras (como preços de ações), onde a hipótese de eficiência de mercado sugere que as variações de preço são imprevisíveis.
+
+Aplicamos este modelo à série diferenciada:
+
+```{r}
+fit_naive <- naive(D_ipi)
+summary(fit_naive)
+```
+
+> **Nota sobre as métricas de erro:**
+>
+> - **RMSE** (*Root Mean Squared Error*): raiz quadrada do erro quadrático médio, penaliza mais os erros grandes.
+> - **MAE** (*Mean Absolute Error*): erro absoluto médio, mais robusto a *outliers*.
+> - **MASE** (*Mean Absolute Scaled Error*): compara o erro do modelo com o erro de um modelo naive (valores < 1 indicam melhoria face ao *benchmark*).
+> - **ACF1**: autocorrelação de primeira ordem dos resíduos; valores próximos de zero sugerem ausência de estrutura residual.
+
+
+## Modelo 2 — Seasonal Naive (Passeio Aleatório Sazonal)
+
+Quando a série apresenta um padrão sazonal estável, o modelo *seasonal naive* constitui um *benchmark* mais adequado do que o naive simples. A previsão para cada período futuro é a observação do mesmo mês (ou trimestre, etc.) do ano anterior:
+
+$$
+\color{purple} \hat{y}_{T+h|T} = y_{T+h-m}
+$$
+
+onde $m$ é o período sazonal (neste caso, $m=12$ meses). Este modelo é equivalente a um ARIMA(0,0,0)(0,1,0)$_{12}$, i.e., um passeio aleatório na componente sazonal.
+
+**Pressupostos:** assume que o padrão sazonal se repete de forma idêntica de ano para ano e que não existe tendência. A previsão não incorpora qualquer informação sobre a evolução recente da série, apenas replica o comportamento sazonal.
+
+**Quando é adequado:** em séries com sazonalidade forte e estável, como o consumo de eletricidade ou as vendas a retalho de produtos sazonais.
+
+```{r}
+fit_snaive <- snaive(D_ipi)
+summary(fit_snaive)
+```
+
+### Análise de resíduos
+
+A análise dos resíduos é essencial para validar qualquer modelo de previsão. Se o modelo captar adequadamente a estrutura dos dados, os resíduos ($e_t = y_t - \hat{y}_t$) devem comportar-se como **ruído branco**, ou seja:
+
+1. **Média zero** — caso contrário, as previsões são enviesadas.
+2. **Variância constante (homoscedasticidade)** — a dispersão dos resíduos não deve variar ao longo do tempo.
+3. **Ausência de autocorrelação** — verificada através da ACF dos resíduos e do **teste de Ljung-Box**. Se $p\text{-value} < 0{,}05$, rejeita-se a hipótese nula de independência, o que indica que o modelo não capta toda a informação disponível.
+4. **Normalidade** (desejável, mas não obrigatória) — permite a construção de intervalos de previsão exatos.
+
+```{r}
+checkresiduals(fit_snaive)
+```
+
+A função `checkresiduals()` produz três gráficos: (i) a série dos resíduos ao longo do tempo, (ii) a ACF dos resíduos e (iii) o histograma dos resíduos. Além disso, apresenta o resultado do teste de Ljung-Box.
+
+### Previsão
+
+```{r}
+autoplot(fit_snaive) +
+    ggtitle("Previsão — Seasonal Naive") +
+    ylab("ΔIPI") +
+    theme_minimal()
+```
+
+
+
+## Modelo 3 — Alisamento Exponencial (ETS)
+
+Os modelos ETS (*Error, Trend, Seasonality*) constituem uma família de modelos de previsão que decompõem a série em três componentes — **erro**, **tendência** e **sazonalidade**. A designação ETS refere-se à taxonomia introduzida por Hyndman et al. (2002), onde cada componente pode assumir uma de várias formas:
+
+| Componente | Opções |
+|---|---|
+| **Erro** | Aditivo (A) ou Multiplicativo (M) |
+| **Tendência** | Nenhuma (N), Aditiva (A), Aditiva amortecida (Ad) |
+| **Sazonalidade** | Nenhuma (N), Aditiva (A), Multiplicativa (M) |
+
+A notação do modelo é ETS(E, T, S). Por exemplo, ETS(M, Ad, M) designa um modelo com erro multiplicativo, tendência aditiva amortecida e sazonalidade multiplicativa.
+
+**Caso aditivo — ETS(A, A, A):** a forma geral da equação de observação é:
+
+$$
+\color{purple} y_t = \ell_{t-1} + b_{t-1} + s_{t-m} + \varepsilon_t
+$$
+
+As equações de atualização das componentes são:
+
+$$
+\ell_t = \ell_{t-1} + b_{t-1} + \alpha\,\varepsilon_t \qquad \text{(nível)}
+$$
+$$
+b_t = b_{t-1} + \beta\,\varepsilon_t \qquad \text{(tendência)}
+$$
+$$
+s_t = s_{t-m} + \gamma\,\varepsilon_t \qquad \text{(sazonalidade)}
+$$
+
+onde $\alpha$, $\beta$ e $\gamma$ são os **parâmetros de alisamento** (entre 0 e 1). Valores próximos de 1 atribuem mais peso às observações recentes; valores próximos de 0 tornam as componentes mais estáveis ao longo do tempo.
+
+**Tendência amortecida:** quando se utiliza uma tendência amortecida ($A_d$), introduz-se um parâmetro $\phi \in (0,1)$ que faz com que a tendência se atenue progressivamente ao longo do horizonte de previsão, evitando extrapolações lineares irrealistas para horizontes longos.
+
+**Seleção automática:** a função `ets()` estima todos os modelos admissíveis e seleciona o melhor segundo o critério de informação de Akaike corrigido (**AICc**). Este critério penaliza a complexidade do modelo, procurando o melhor compromisso entre ajustamento e parcimónia.
+
+```{r}
+fit_ets <- ets(ipi_ts)
+summary(fit_ets)
+```
+
+> **Como interpretar o output:** o R identifica o modelo selecionado (e.g., ETS(M,A,M)), os valores estimados dos parâmetros de alisamento ($\alpha$, $\beta$, $\gamma$, $\phi$ se aplicável), os valores iniciais das componentes, e as métricas de erro (*in-sample*).
+
+### Decomposição da série
+
+O gráfico seguinte apresenta a decomposição da série nas suas componentes estimadas pelo modelo ETS. A leitura desta decomposição permite verificar se o modelo capta de forma razoável a tendência de longo prazo e os padrões sazonais da série.
+
+```{r}
+autoplot(fit_ets) +
+    ggtitle("Decomposição ETS do IPI") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+### Análise de resíduos
+
+```{r}
+checkresiduals(fit_ets)
+```
+
+### Previsão a 36 meses
+
+As previsões são acompanhadas por **intervalos de previsão** (a 80% e 95%), que quantificam a incerteza associada. Estes intervalos alargam-se com o horizonte de previsão, refletindo a acumulação de incerteza ao longo do tempo. No caso de modelos com erro multiplicativo, os intervalos são assimétricos.
+
+```{r}
+forecast_ets <- forecast(fit_ets, h = 36)
+
+autoplot(forecast_ets) +
+    ggtitle("Previsão ETS — 36 meses") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+
+
+## Modelo 4 — ARIMA / SARIMA
+
+Os modelos ARIMA (*AutoRegressive Integrated Moving Average*) são uma das ferramentas mais utilizadas em econometria para a previsão de séries temporais. O modelo SARIMA generaliza o ARIMA ao incluir componentes sazonais.
+
+### Componentes do modelo
+
+A notação geral é:
+
+$$
+\color{purple} \text{ARIMA}(p, d, q)(P, D, Q)_m
+$$
+
+onde:
+
+- **Parte regular:**
+  - $p$ — ordem autorregressiva (AR): número de desfasamentos da variável dependente que entram no modelo. Capta a dependência linear em relação a observações recentes.
+  - $d$ — grau de diferenciação: número de vezes que a série é diferenciada para a tornar estacionária.
+  - $q$ — ordem de médias móveis (MA): número de desfasamentos do erro que entram no modelo. Capta choques passados que ainda influenciam o valor corrente.
+
+- **Parte sazonal:**
+  - $P$, $D$, $Q$ — análogos sazonais dos parâmetros regulares, que operam nos desfasamentos múltiplos de $m$.
+  - $m$ — período sazonal (12 para dados mensais).
+
+### Equação do modelo
+
+A equação pode ser escrita de forma compacta com o **operador de atraso** $B$ (onde $B^k y_t = y_{t-k}$):
+
+$$
+\color{purple} \Phi(B^m)\,\phi(B)\,(1-B)^d\,(1-B^m)^D\,y_t = \Theta(B^m)\,\theta(B)\,\varepsilon_t
+$$
+
+onde:
+
+- $\phi(B) = 1 - \phi_1 B - \cdots - \phi_p B^p$ — polinómio AR regular
+- $\Phi(B^m) = 1 - \Phi_1 B^m - \cdots - \Phi_P B^{Pm}$ — polinómio AR sazonal
+- $\theta(B) = 1 + \theta_1 B + \cdots + \theta_q B^q$ — polinómio MA regular
+- $\Theta(B^m) = 1 + \Theta_1 B^m + \cdots + \Theta_Q B^{Qm}$ — polinómio MA sazonal
+- $(1-B)^d$ — operador de diferenciação regular
+- $(1-B^m)^D$ — operador de diferenciação sazonal
+- $\varepsilon_t \sim \text{WN}(0, \sigma^2)$ — ruído branco
+
+**Exemplo:** um modelo ARIMA(1,1,1)(0,1,1)$_{12}$ significa que, após uma diferenciação regular e uma diferenciação sazonal, a série é modelada com um termo AR(1), um termo MA(1) e um termo SMA(1).
+
+### Seleção automática
+
+A função `auto.arima()` percorre um conjunto de especificações possíveis e seleciona a que minimiza o **AICc**. Os argumentos `d = 1` e `D = 1` fixam os graus de diferenciação (regular e sazonal), o que é frequentemente recomendável quando já se verificou a necessidade de diferenciação na análise exploratória. O argumento `stepwise = FALSE` força uma pesquisa exaustiva (mais lenta, mas mais rigorosa) em vez de uma pesquisa passo a passo.
+
+```{r}
+fit_arima <- auto.arima(ipi_ts,
+    d = 1, D = 1,
+    stepwise = FALSE,
+    trace = TRUE,
+    approximation = FALSE
+)
+summary(fit_arima)
+```
+
+> **Como interpretar o output:** o R apresenta os coeficientes estimados do modelo selecionado (com erros-padrão), os critérios de informação (AIC, AICc, BIC) e as métricas de erro *in-sample*. A variância residual estimada ($\sigma^2$) mede a parcela da variabilidade não explicada pelo modelo.
+
+### Análise de resíduos
+
+Para que o modelo SARIMA seja considerado adequado, os resíduos devem comportar-se como ruído branco (cf. os critérios descritos na secção do Modelo 2). Uma ACF dos resíduos sem picos significativos e um teste de Ljung-Box com $p\text{-value} > 0{,}05$ são indicadores de um bom ajustamento.
+
+```{r}
+checkresiduals(fit_arima)
+```
+
+### Previsão a 36 meses
+
+```{r}
+forecast_arima <- forecast(fit_arima, h = 36)
+
+autoplot(forecast_arima) +
+    ggtitle("Previsão SARIMA — 36 meses") +
+    ylab("IPI") +
+    theme_minimal()
+```
+
+
+# Comparação dos Modelos
+
+A comparação dos modelos de previsão deve basear-se em métricas de erro. As mais utilizadas são:
+
+| Métrica | Fórmula | Interpretação |
+|---|---|---|
+| **RMSE** | $\sqrt{\frac{1}{T}\sum e_t^2}$ | Erro em unidades originais; penaliza erros grandes |
+| **MAE** | $\frac{1}{T}\sum |e_t|$ | Erro em unidades originais; robusto a *outliers* |
+| **MAPE** | $\frac{100}{T}\sum \left|\frac{e_t}{y_t}\right|$ | Erro percentual; útil para comparar séries com escalas diferentes |
+| **MASE** | $\frac{\text{MAE}}{\text{MAE}_{\text{naive}}}$ | Erro relativo ao *benchmark* naive; < 1 significa melhoria |
+
+Recomenda-se, sempre que possível, realizar uma **avaliação fora da amostra** (*out-of-sample*), reservando as últimas observações para teste e estimando os modelos apenas com os dados de treino. Este procedimento evita o sobreajustamento (*overfitting*) e fornece uma estimativa mais realista da capacidade preditiva.
+
+# Exportação dos Resultados
+
+Criamos um ficheiro Excel com as previsões dos dois modelos mais sofisticados (ETS e SARIMA) para os próximos 36 meses:
+
+```{r}
+results <- data.frame(
+    Date = seq(as.Date("2026-01-01"), by = "month", length.out = 36),
+    ETS_Forecast = forecast_ets$mean,
+    ARIMA_Forecast = forecast_arima$mean
+)
+
+write.xlsx(results, "forecast_results.xlsx", rowNames = FALSE)
+```
+
+O ficheiro `forecast_results.xlsx` contém as previsões mensais de ambos os modelos, o que permite a análise comparativa fora do R.
